@@ -1,0 +1,382 @@
+import { bridge } from '$lib/bridge';
+import type {
+  AppInfo, GamePhase, GameProgress, GameStatus, Links, NewsItem, Profile, Server, Settings,
+} from '$lib/bridge';
+
+export type View = 'home' | 'news' | 'changelog' | 'profile' | 'settings' | 'auth';
+export type ToastKind = 'info' | 'success' | 'error';
+
+export interface Toast {
+  id: number;
+  kind: ToastKind;
+  title: string;
+  text?: string;
+  action?: { label: string; run: () => void };
+}
+
+export interface Notice {
+  id: number;
+  icon: 'update' | 'news' | 'game' | 'security';
+  title: string;
+  text: string;
+  at: number;
+  read: boolean;
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  afterLaunch: 'minimize',
+  autostart: false,
+  autoUpdate: true,
+  speedLimit: 0,
+  motion: 'system',
+  sounds: false,
+  newsDigest: true,
+  betaChannel: false,
+  language: 'ru',
+  favorites: [],
+};
+
+const BUSY: GamePhase[] = ['checking', 'downloading', 'verifying', 'launching'];
+
+class AppState {
+  ready = $state(false);
+  info = $state<AppInfo>({ version: '', platform: '', runtime: bridge.runtime, engine: '' });
+  links = $state<Links>({});
+
+  view = $state<View>('home');
+  article = $state<string | null>(null);
+  authReturn = $state<'play' | View | null>(null);
+
+  servers = $state<Server[]>([]);
+  serversOk = $state(false);
+  selectedId = $state(0);
+
+  news = $state<NewsItem[]>([]);
+  newsOk = $state(false);
+
+  signedIn = $state(false);
+  login = $state('');
+  profile = $state<Profile | null>(null);
+
+  phase = $state<GamePhase>('idle');
+  progress = $state<GameProgress | null>(null);
+  speedTrail = $state<number[]>([]);
+  paused = $state(false);
+  status = $state<GameStatus | null>(null);
+  sessionStarted = $state(0);
+
+  settings = $state<Settings>({ ...DEFAULT_SETTINGS });
+
+  pickerOpen = $state(false);
+  noticesOpen = $state(false);
+  queueFor = $state<Server | null>(null);
+
+  toasts = $state<Toast[]>([]);
+  notices = $state<Notice[]>([]);
+
+  #seq = 0;
+  #pollTimer = 0;
+  #gameTimer = 0;
+  #sawGame = false;
+  #launchAt = 0;
+
+  selected = $derived(this.servers.find((s) => s.id === this.selectedId) ?? null);
+  online = $derived(this.servers.reduce((n, s) => n + s.online, 0));
+  busy = $derived(BUSY.includes(this.phase));
+  unread = $derived(this.notices.filter((n) => !n.read).length);
+
+  async boot() {
+    this.#listen();
+    const [info, links, settings, saved] = await Promise.all([
+      bridge.app.info(),
+      bridge.app.links(),
+      bridge.settings.load(),
+      bridge.servers.saved(),
+    ]);
+    this.info = info;
+    this.links = links;
+    this.settings = { ...DEFAULT_SETTINGS, ...settings };
+    this.selectedId = saved.id;
+
+    await Promise.all([
+      this.refreshServers(),
+      this.refreshNews(),
+      this.restoreSession(),
+      this.refreshStatus(),
+    ]);
+
+    if (!this.selected) {
+      const best = this.servers.find((s) => s.recommended) ?? this.servers[0];
+      if (best) this.selectedId = best.id;
+    }
+
+    this.#pollTimer = window.setInterval(() => this.refreshServers(), 20_000);
+    this.#watchGame();
+    this.ready = true;
+
+    this.notify('update', 'Лаунчер обновлён до 4.0', 'Новый интерфейс, NOVA ID и профиль игрока прямо в лаунчере.');
+    if (this.news[0]) this.notify('news', this.news[0].title, this.news[0].description);
+    bridge.updater.check();
+    this.checkUpdate();
+  }
+
+  async checkUpdate(manual = false) {
+    if (bridge.runtime !== 'tauri') return;
+    try {
+      const { check } = await import('@tauri-apps/plugin-updater');
+      const update = await check();
+      if (!update) {
+        if (manual) this.toast('success', 'У вас последняя версия', this.info.version);
+        return;
+      }
+      this.notify('update', `Доступна версия ${update.version}`, 'Нажмите «Обновить», лаунчер перезапустится сам.');
+      this.toast('info', `Доступна версия ${update.version}`, update.body || undefined, {
+        label: 'Обновить',
+        run: async () => {
+          this.toast('info', 'Скачиваем обновление', 'Лаунчер перезапустится после установки');
+          await update.downloadAndInstall();
+          const { relaunch } = await import('@tauri-apps/plugin-process');
+          await relaunch();
+        },
+      });
+    } catch (e) {
+      if (manual) this.toast('error', 'Не удалось проверить обновления', String(e));
+    }
+  }
+
+  dispose() {
+    clearInterval(this.#pollTimer);
+    clearInterval(this.#gameTimer);
+  }
+
+  async #watchGame() {
+    if (bridge.runtime !== 'tauri') return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    const tick = async () => {
+      const p = await invoke<{ game: boolean; boot: boolean }>('game_processes').catch(() => null);
+      if (!p) return;
+      if (p.game) this.#sawGame = true;
+      if ((this.phase === 'idle' || this.phase === 'launching') && p.game) {
+        this.phase = 'running';
+        if (!this.sessionStarted) this.sessionStarted = Date.now();
+      }
+      if (this.phase === 'running' && !p.game && !p.boot) {
+        if (this.#sawGame || Date.now() - this.#launchAt > 120_000) this.#endSession();
+      }
+    };
+    await tick();
+    this.#gameTimer = window.setInterval(tick, 3000);
+  }
+
+  #endSession() {
+    const minutes = this.sessionStarted ? Math.max(1, Math.round((Date.now() - this.sessionStarted) / 60000)) : 0;
+    this.phase = 'idle';
+    this.sessionStarted = 0;
+    this.#sawGame = false;
+    this.progress = null;
+    if (minutes) this.toast('info', 'Игра закрыта', `Вы провели в игре ${minutes} мин`);
+    this.refreshStatus();
+  }
+
+  #listen() {
+    bridge.on('game.phase', ({ phase }) => {
+      this.phase = phase;
+      if (phase !== 'downloading' && phase !== 'verifying') this.speedTrail = [];
+      if (phase === 'idle') {
+        this.progress = null;
+        this.paused = false;
+        this.refreshStatus();
+      }
+    });
+    bridge.on('game.progress', (p) => {
+      this.progress = p;
+      if (p.speed > 0) this.speedTrail = [...this.speedTrail.slice(-47), p.speed];
+    });
+    bridge.on('game.launched', ({ server }) => {
+      this.sessionStarted = Date.now();
+      this.#launchAt = Date.now();
+      this.#sawGame = false;
+      this.toast('success', 'Игра запущена', server ? `Подключаемся к ${server}` : undefined);
+      this.notify('game', 'Игра запущена', server ? `Сервер ${server}` : 'Приятной игры');
+      if (this.settings.afterLaunch !== 'keep') bridge.app.minimize();
+    });
+    bridge.on('game.completed', ({ minutes }) => {
+      this.sessionStarted = 0;
+      this.toast('info', 'Сессия завершена', `Вы провели в игре ${minutes} мин`);
+    });
+    bridge.on('game.failed', ({ message, kind }) => {
+      this.toast('error', kind === 'ragemp_missing' ? 'RAGE:MP не найден' : 'Не удалось запустить игру', message, {
+        label: 'Настройки',
+        run: () => this.go('settings'),
+      });
+    });
+    bridge.on('updater.available', ({ version }) => {
+      this.notify('update', `Доступна версия ${version}`, 'Обновление скачается в фоне и установится при перезапуске.');
+    });
+  }
+
+  async refreshServers() {
+    const res = await bridge.net.servers();
+    this.serversOk = res.ok;
+    if (res.ok) this.servers = res.list;
+  }
+
+  async refreshNews() {
+    const res = await bridge.net.news();
+    this.newsOk = res.ok;
+    this.news = res.items;
+  }
+
+  async refreshStatus() {
+    this.status = await bridge.game.status();
+  }
+
+  async restoreSession() {
+    const res = await bridge.auth.restore();
+    if (!res.ok) return;
+    this.signedIn = true;
+    this.login = res.login;
+    this.loadProfile();
+  }
+
+  async loadProfile() {
+    this.profile = await bridge.auth.profile();
+  }
+
+  go(view: View) {
+    this.article = null;
+    this.pickerOpen = false;
+    this.noticesOpen = false;
+    this.view = view;
+  }
+
+  openArticle(slug: string) {
+    this.article = slug;
+  }
+
+  async selectServer(id: number) {
+    const s = this.servers.find((x) => x.id === id);
+    if (!s) return;
+    this.selectedId = id;
+    this.pickerOpen = false;
+    await bridge.servers.save(s.id, s.address);
+  }
+
+  toggleFavorite(id: number) {
+    const fav = this.settings.favorites;
+    this.saveSettings({ favorites: fav.includes(id) ? fav.filter((x) => x !== id) : [...fav, id] });
+  }
+
+  async signedInAs(login: string) {
+    this.signedIn = true;
+    this.login = login;
+    this.loadProfile();
+    this.notify('security', 'Вход в NOVA ID', 'Новый вход с этого устройства. Если это были не вы — смените пароль.');
+    const next = this.authReturn;
+    this.authReturn = null;
+    if (next === 'play') {
+      this.go('home');
+      this.play();
+    } else {
+      this.go(next ?? 'home');
+    }
+  }
+
+  async signOut() {
+    await bridge.auth.signOut();
+    this.signedIn = false;
+    this.login = '';
+    this.profile = null;
+    this.toast('info', 'Вы вышли из NOVA ID');
+    if (this.view === 'profile') this.go('home');
+  }
+
+  requireAuth(ret: AppState['authReturn']) {
+    if (bridge.runtime === 'tauri') {
+      this.openNovaId(ret === 'profile' ? 'profile' : 'auth');
+      return;
+    }
+    this.authReturn = ret;
+    this.go('auth');
+  }
+
+  async openNovaId(path = '') {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('novaid_open', { path }).catch((e) => this.toast('error', 'Не удалось открыть NOVA ID', String(e)));
+  }
+
+  async play(force = false) {
+    if (this.busy) return;
+    if (this.phase === 'running') return;
+    const server = this.selected;
+    if (!server) {
+      this.pickerOpen = true;
+      return;
+    }
+    if (server.queue > 0 && !force) {
+      this.queueFor = server;
+      return;
+    }
+    this.queueFor = null;
+    this.phase = 'checking';
+    await bridge.game.play(server.id);
+  }
+
+  async switchAndPlay(id: number) {
+    await this.selectServer(id);
+    this.queueFor = null;
+    this.play(true);
+  }
+
+  async stop() {
+    if (this.phase === 'running' && bridge.runtime === 'tauri') {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('game_kill').catch(() => 0);
+      await bridge.game.cancel();
+      this.#endSession();
+      return;
+    }
+    await bridge.game.cancel();
+  }
+
+  async togglePause() {
+    this.paused = !this.paused;
+    await bridge.game.pause(this.paused);
+  }
+
+  async repair() {
+    if (this.busy) return;
+    this.toast('info', 'Проверка файлов', 'Сверяем контрольные суммы и докачиваем только повреждённое');
+    await bridge.game.repair();
+  }
+
+  async saveSettings(patch: Partial<Settings>) {
+    this.settings = { ...this.settings, ...patch };
+    await bridge.settings.save($state.snapshot(this.settings));
+  }
+
+  open(key: keyof Links) {
+    const url = this.links[key];
+    if (url) bridge.app.openExternal(url);
+  }
+
+  toast(kind: ToastKind, title: string, text?: string, action?: Toast['action']) {
+    const id = ++this.#seq;
+    this.toasts = [...this.toasts.slice(-2), { id, kind, title, text, action }];
+    setTimeout(() => this.dismiss(id), kind === 'error' ? 7000 : 4200);
+  }
+
+  dismiss(id: number) {
+    this.toasts = this.toasts.filter((t) => t.id !== id);
+  }
+
+  notify(icon: Notice['icon'], title: string, text: string) {
+    this.notices = [{ id: ++this.#seq, icon, title, text, at: Date.now(), read: false }, ...this.notices].slice(0, 20);
+  }
+
+  markAllRead() {
+    this.notices = this.notices.map((n) => ({ ...n, read: true }));
+  }
+}
+
+export const app = new AppState();
