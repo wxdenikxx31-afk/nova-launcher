@@ -65,7 +65,10 @@ export function withCore(base: Bridge): Bridge {
       runtime: 'tauri',
       app: {
         ...b.app,
-        info: async () => ({ ...(await b.app.info()), runtime: 'tauri' as const, engine: `NOVA core · ${s.dir}` }),
+        info: async () => {
+          const core = await b.app.info();
+          return { ...(await base.app.info()), runtime: 'tauri' as const, engine: `Ядро NOVA ${core.version} · ${s.dir}` };
+        },
         minimize: base.app.minimize,
         toggleMaximize: base.app.toggleMaximize,
         close: base.app.close,
