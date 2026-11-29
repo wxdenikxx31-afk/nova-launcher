@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Bell, Minus, Square, X } from '@lucide/svelte';
+  import { Bell, Download, Minus, Square, X } from '@lucide/svelte';
   import { bridge } from '$lib/bridge';
   import { app } from '$lib/state/app.svelte';
   import { num } from '$lib/format';
@@ -14,6 +14,13 @@
     <span class="dot" class:off={!app.serversOk}></span>
     {app.serversOk ? num(app.online) : '—'} онлайн
   </span>
+
+  {#if app.update}
+    <button class="upd" onclick={() => app.installUpdate()} disabled={app.update.busy}>
+      <Download size={15} strokeWidth={1.8} />
+      {app.update.busy ? 'Обновляем…' : `Обновить до ${app.update.version}`}
+    </button>
+  {/if}
 
   <div class="bell">
     <button class="icon-btn" class:lit={app.noticesOpen} aria-label="Уведомления" onclick={() => (app.noticesOpen = !app.noticesOpen)}>
@@ -42,6 +49,29 @@
     height: var(--head);
     padding-left: 24px;
     box-shadow: inset 0 -1px 0 var(--line);
+  }
+
+  .upd {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border-radius: var(--r);
+    color: var(--nova-ink);
+    background: var(--nova);
+    transition: background var(--fast) var(--ease);
+  }
+
+  .upd:hover:not(:disabled) {
+    background: var(--nova-hi);
+  }
+
+  .upd:disabled {
+    opacity: 0.7;
+    cursor: progress;
   }
 
   .drag {

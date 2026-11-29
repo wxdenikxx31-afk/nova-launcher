@@ -40,6 +40,8 @@ const BUSY: GamePhase[] = ['checking', 'downloading', 'verifying', 'launching'];
 
 class AppState {
   ready = $state(false);
+  update = $state<{ version: string; busy: boolean } | null>(null);
+  #update: { downloadAndInstall: () => Promise<void> } | null = null;
   info = $state<AppInfo>({ version: '', platform: '', runtime: bridge.runtime, engine: '' });
   links = $state<Links>({});
 
@@ -129,18 +131,25 @@ class AppState {
         if (manual) this.toast('success', 'У вас последняя версия', this.info.version);
         return;
       }
-      this.notify('update', `Доступна версия ${update.version}`, 'Нажмите «Обновить», лаунчер перезапустится сам.');
-      this.toast('info', `Доступна версия ${update.version}`, update.body || undefined, {
-        label: 'Обновить',
-        run: async () => {
-          this.toast('info', 'Скачиваем обновление', 'Лаунчер перезапустится после установки');
-          await update.downloadAndInstall();
-          const { relaunch } = await import('@tauri-apps/plugin-process');
-          await relaunch();
-        },
-      });
+      this.#update = update;
+      this.update = { version: update.version, busy: false };
+      this.notify('update', `Доступна версия ${update.version}`, 'Нажмите «Обновить» сверху — лаунчер перезапустится сам.');
+      if (manual) this.toast('info', `Доступна версия ${update.version}`, 'Кнопка «Обновить» — в верхней панели');
     } catch (e) {
       if (manual) this.toast('error', 'Не удалось проверить обновления', String(e));
+    }
+  }
+
+  async installUpdate() {
+    if (!this.#update || this.update?.busy) return;
+    this.update = { ...this.update!, busy: true };
+    try {
+      await this.#update.downloadAndInstall();
+      const { relaunch } = await import('@tauri-apps/plugin-process');
+      await relaunch();
+    } catch (e) {
+      this.update = { ...this.update!, busy: false };
+      this.toast('error', 'Не удалось обновиться', String(e));
     }
   }
 
