@@ -2,8 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
-  AppInfo, Article, AuthResult, AuthState, Bridge, ChangelogPage, GameStatus, Links, NewsItem, PickResult,
-  Profile, ServersResult, Settings, SystemInfo,
+  AppInfo, Article, AuthResult, AuthState, Bridge, ChangelogPage, FeedSource, GameStatus, Links, ModAction, ModsResult,
+  NewsItem, PickResult, Profile, ServersResult, Settings, SystemInfo,
 } from './types';
 
 const toNative = (channel: string) => channel.replace(/\./g, ':');
@@ -23,9 +23,19 @@ export function createTauriBridge(): Bridge {
     },
     net: {
       servers: () => invoke<ServersResult>('net_servers'),
-      news: () => invoke<{ ok: boolean; items: NewsItem[] }>('net_news'),
+      news: () => invoke<{ ok: boolean; items: NewsItem[]; source?: FeedSource }>('net_news'),
       article: (slug) => invoke<Article>('net_article', { slug }),
       changelog: (page, perPage) => invoke<ChangelogPage>('net_changelog', { page, perPage }),
+      launcherReleases: (page, perPage) => invoke<ChangelogPage>('net_launcher_releases', { page, perPage }),
+    },
+    mods: {
+      list: () => invoke<ModsResult>('mods_list'),
+      install: (id) => invoke<ModAction>('mods_install', { id }),
+      remove: (id) => invoke<ModAction>('mods_remove', { id }),
+    },
+    session: {
+      write: (context) => invoke<boolean>('session_write', { context }),
+      clear: () => invoke<void>('session_clear'),
     },
     servers: {
       saved: () => invoke<{ id: number; address: string }>('servers_saved'),
@@ -36,6 +46,8 @@ export function createTauriBridge(): Bridge {
       restore: () => invoke<AuthResult>('auth_restore'),
       beginSignIn: (login, password) => invoke<AuthResult>('auth_begin', { login, password }),
       verifyCode: (code, remember) => invoke<AuthResult>('auth_verify', { code, remember }),
+      beginRegistration: (login, email, password) => invoke<AuthResult>('auth_register_begin', { login, email, password }),
+      verifyRegistration: (code, remember) => invoke<AuthResult>('auth_register_verify', { code, remember }),
       cancelSignIn: () => invoke('auth_cancel'),
       signOut: () => invoke('auth_sign_out'),
       profile: () => invoke<Profile | null>('auth_profile'),

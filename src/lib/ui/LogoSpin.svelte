@@ -32,6 +32,7 @@
     const out = rig.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(-90deg)' }], {
       duration: 190,
       easing: 'cubic-bezier(0.55, 0, 1, 0.45)',
+      fill: 'forwards',
     });
     await out.finished;
     material = to;
@@ -39,6 +40,7 @@
       duration: 460,
       easing: 'cubic-bezier(0.2, 1.35, 0.4, 1)',
     });
+    out.cancel();
     shine?.animate([{ transform: 'translateX(-90px)' }, { transform: 'translateX(330px)' }], {
       duration: 620,
       delay: 120,

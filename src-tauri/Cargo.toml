@@ -1,6 +1,6 @@
 [package]
 name = "nova-launcher"
-version = "4.0.3"
+version = "4.1.0"
 description = "NOVA RP Launcher"
 authors = ["NOVA RP"]
 edition = "2021"
@@ -20,12 +20,16 @@ tauri-plugin-opener = "=2.7.3"
 tauri-plugin-dialog = "=2.8.4"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+getrandom = "=0.2.17"
 sysinfo = { version = "=0.40.3", default-features = false, features = ["system", "disk"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+sha2 = "=0.10.9"
+reqwest = { version = "0.12.24", default-features = false, features = ["blocking", "rustls-tls", "json"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "=0.56.0"
+winapi = { version = "0.3.9", features = ["dpapi", "wincrypt", "winbase"] }
 
 [profile.release]
 codegen-units = 1

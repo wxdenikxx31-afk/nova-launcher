@@ -37,6 +37,20 @@
     return d ? `${d} д ${h} ч` : `${h} ч ${m % 60} мин`;
   }
 
+  const isDateVer = (v: string) => /^\d{1,2}\.\d{1,2}$/.test(v);
+
+  const topServers = $derived.by(() => {
+    if (app.servers.length <= 3) return app.servers;
+    const fav = new Set(app.settings.favorites);
+    return [...app.servers]
+      .sort((a, b) => {
+        const ra = a.id === app.selectedId ? 0 : fav.has(a.id) ? 1 : 2;
+        const rb = b.id === app.selectedId ? 0 : fav.has(b.id) ? 1 : 2;
+        return ra - rb || a.id - b.id;
+      })
+      .slice(0, 3);
+  });
+
   const counts = $derived.by(() => {
     const c = { added: 0, fixed: 0, changed: 0 };
     for (const e of release?.entries ?? []) c[e.type]++;
@@ -91,9 +105,14 @@
     <section class="panel block">
       <header>
         <h2>Сервера</h2>
-        <button class="icon-btn" aria-label="Обновить" onclick={() => app.refreshServers()}><RefreshCw size={14} strokeWidth={1.6} /></button>
+        <span class="srv-actions">
+          {#if app.servers.length > 3}
+            <button class="more tnum" onclick={() => (app.pickerOpen = true)}>Все · {app.servers.length}</button>
+          {/if}
+          <button class="icon-btn" aria-label="Обновить" onclick={() => app.refreshServers()}><RefreshCw size={14} strokeWidth={1.6} /></button>
+        </span>
       </header>
-      {#each app.servers as s (s.id)}
+      {#each topServers as s (s.id)}
         {@const load = s.online / (s.maxPlayers || 1)}
         <button class="srv" class:current={s.id === app.selectedId} onclick={() => app.selectServer(s.id)}>
           <span class="srv-top">
@@ -112,7 +131,9 @@
 
     {#if release}
       <button class="panel block release" onclick={() => app.go('changelog')}>
-        <span class="caption">Обновление {release.version}, {dateShort(release.publishedAt)}</span>
+        <span class="caption">
+          {isDateVer(release.version) ? `Обновление от ${release.version}` : `Обновление ${release.version}, ${dateShort(release.publishedAt)}`}
+        </span>
         <span class="rel-title">{release.title}</span>
         <span class="rel-counts tnum">
           <span><b class="c-add">{counts.added}</b> {plural(counts.added, 'новое', 'новых', 'новых')}</span>
@@ -146,7 +167,12 @@
   <section class="feed">
     <header>
       <h2>Свежее</h2>
-      <button class="more" onclick={() => app.go('news')}>Все новости</button>
+      <span class="feed-actions">
+        <button class="icon-btn" aria-label="Обновить новости" disabled={app.newsLoading} onclick={() => app.refreshNews(true)}>
+          <RefreshCw size={14} strokeWidth={1.6} class={app.newsLoading ? 'is-spinning' : ''} />
+        </button>
+        <button class="more" onclick={() => app.go('news')}>Все новости</button>
+      </span>
     </header>
     <div class="cards">
       {#each rest as n (n.slug)}
@@ -158,13 +184,35 @@
           </span>
         </button>
       {:else}
-        {#each [0, 1, 2] as i (i)}<div class="skeleton news-sk"></div>{/each}
+        {#if app.newsLoading || !app.ready}
+          {#each [0, 1, 2] as i (i)}<div class="skeleton news-sk"></div>{/each}
+        {:else}
+          <div class="feed-empty">
+            <span>{app.newsOk ? 'Свежих новостей пока нет' : 'Не удалось загрузить новости'}</span>
+            <button class="btn btn-secondary btn-sm" onclick={() => app.refreshNews(true)}>Повторить</button>
+          </div>
+        {/if}
       {/each}
     </div>
   </section>
 </div>
 
 <style>
+  .feed-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .feed-empty {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 14px;
+    color: var(--fg-3);
+    font-size: 13px;
+  }
+
   .home {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 272px;
@@ -317,6 +365,12 @@
     justify-content: space-between;
     height: 28px;
     margin: -4px -4px 4px 4px;
+  }
+
+  .srv-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .srv {

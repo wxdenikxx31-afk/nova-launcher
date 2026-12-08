@@ -1,3 +1,4 @@
+import { createDemoBridge } from './demo';
 import { createEmitter } from './emitter';
 import { browserSystemInfo } from './webinfo';
 import type { AuthResult, Bridge, GamePhase, Server, Settings } from './types';
@@ -22,6 +23,7 @@ const asAuth = (raw: unknown): AuthResult => {
 
 export function createElectronBridge(legacy: Legacy): Bridge {
   const own = createEmitter();
+  const local = createDemoBridge();
   let servers: Server[] = [];
   let phase: GamePhase = 'idle';
 
@@ -61,7 +63,10 @@ export function createElectronBridge(legacy: Legacy): Bridge {
       close: async () => void (await legacy.app.close()),
       openExternal: async (url) => !!(await legacy.app.openExternal(url)),
     },
+    mods: local.mods,
+    session: { write: async () => false, clear: async () => {} },
     net: {
+      launcherReleases: (page, perPage) => local.net.launcherReleases(page, perPage),
       async servers() {
         const r = (await legacy.net.servers()) as { ok: boolean; online: number; list?: Server[]; error?: string };
         servers = (r?.list ?? []).map((s, i) => ({
@@ -118,6 +123,8 @@ export function createElectronBridge(legacy: Legacy): Bridge {
       restore: async () => asAuth(await legacy.auth.restore()),
       beginSignIn: async (l, p) => asAuth(await legacy.auth.beginSignIn(l, p)),
       verifyCode: async (c, r) => asAuth(await legacy.auth.verifyCode(c, r)),
+      beginRegistration: async () => ({ ok: false, code: 'unsupported', message: '', retryAfter: 0, login: '' }),
+      verifyRegistration: async () => ({ ok: false, code: 'unsupported', message: '', retryAfter: 0, login: '' }),
       cancelSignIn: async () => void (await legacy.auth.cancelSignIn()),
       signOut: async () => void (await legacy.auth.signOut()),
       profile: async () => null,

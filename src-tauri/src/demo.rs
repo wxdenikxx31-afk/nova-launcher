@@ -180,9 +180,3 @@ impl Game {
         self.paused.store(paused, Ordering::SeqCst);
     }
 }
-
-#[derive(Default)]
-pub struct Auth {
-    pub pending: Mutex<Option<(String, u32)>>,
-    pub recovery: AtomicBool,
-}

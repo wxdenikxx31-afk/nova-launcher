@@ -8,10 +8,10 @@
   import CodeInput from '$lib/ui/CodeInput.svelte';
   import Logo from '$lib/ui/Logo.svelte';
 
-  type Step = 'login' | 'code' | 'done' | 'recover' | 'recover-code' | 'recover-done';
-  const ORDER: Step[] = ['login', 'code', 'done', 'recover', 'recover-code', 'recover-done'];
+  type Step = 'login' | 'register' | 'register-code' | 'code' | 'done' | 'recover' | 'recover-code' | 'recover-done';
+  const ORDER: Step[] = ['login', 'register', 'register-code', 'code', 'done', 'recover', 'recover-code', 'recover-done'];
 
-  let step = $state<Step>('login');
+  let step = $state<Step>(app.authMode === 'recover' ? 'recover' : 'login');
   let dir = $state(1);
 
   let login = $state('');
@@ -20,6 +20,7 @@
   let email = $state('');
   let newPassword = $state('');
   let masked = $state('');
+  let factorMethod = $state('totp');
 
   let pending = $state(false);
   let error = $state('');
@@ -28,7 +29,12 @@
   let cooldownTimer = 0;
 
   let code: CodeInput | undefined = $state();
+  let registerCode: CodeInput | undefined = $state();
   let recoverCode = $state('');
+
+  let regLogin = $state('');
+  let regEmail = $state('');
+  let regPassword = $state('');
 
   let inner: HTMLDivElement | undefined = $state();
   let height = $state(0);
@@ -80,7 +86,8 @@
     const res = await bridge.auth.beginSignIn(login.trim(), password);
     pending = false;
     if (res.ok) {
-      masked = res.maskedEmail ?? 'вашу почту';
+      factorMethod = res.twoFactorMethod || 'totp';
+      masked = factorMethod === 'totp' ? 'authenticator' : (res.maskedEmail ?? 'вашу почту');
       startCooldown(45);
       go('code');
       if (bridge.runtime === 'demo') app.toast('info', 'Письмо отправлено', 'Демо-режим: подойдёт любой код, кроме 000000');
@@ -112,7 +119,9 @@
   async function resend() {
     if (cooldown || pending) return;
     pending = true;
-    const res = await bridge.auth.beginSignIn(login.trim(), password);
+    const res = step === 'register-code'
+      ? await bridge.auth.beginRegistration(regLogin.trim(), regEmail.trim(), regPassword)
+      : await bridge.auth.beginSignIn(login.trim(), password);
     pending = false;
     if (res.ok) {
       startCooldown(45);
@@ -120,9 +129,50 @@
     }
   }
 
-  function back() {
+  function back(target: Step = 'login') {
     bridge.auth.cancelSignIn();
-    go('login');
+    go(target);
+  }
+
+  async function submitRegister(e?: SubmitEvent) {
+    e?.preventDefault();
+    if (pending) return;
+    if (!regLogin.trim() || !regEmail.trim() || !regPassword) {
+      error = 'Заполните логин, почту и пароль';
+      return;
+    }
+    pending = true;
+    const res = await bridge.auth.beginRegistration(regLogin.trim(), regEmail.trim(), regPassword);
+    pending = false;
+    if (res.ok) {
+      masked = res.maskedEmail ?? regEmail.trim();
+      startCooldown(45);
+      go('register-code');
+      if (bridge.runtime === 'demo') app.toast('info', 'Письмо отправлено', 'Демо-режим: подойдёт любой код, кроме 000000');
+    } else {
+      error = res.message || 'Не удалось создать аккаунт';
+      if (res.retryAfter) startCooldown(res.retryAfter);
+    }
+  }
+
+  async function submitRegisterCode(value: string) {
+    if (pending) return;
+    pending = true;
+    codeError = false;
+    const res = await bridge.auth.verifyRegistration(value, remember);
+    pending = false;
+    if (res.ok) {
+      login = res.login || regLogin.trim();
+      go('done');
+      setTimeout(() => app.signedInAs(res.login || regLogin.trim()), 1300);
+      return;
+    }
+    codeError = true;
+    error = res.code === 'rate_limited' ? `Слишком много попыток. Подождите ${res.retryAfter} с` : res.message;
+    setTimeout(() => {
+      codeError = false;
+      registerCode?.reset();
+    }, 520);
   }
 
   async function submitRecover(e: SubmitEvent) {
@@ -166,6 +216,7 @@
   function cancel() {
     bridge.auth.cancelSignIn();
     app.authReturn = null;
+    app.authMode = 'login';
     app.go('home');
   }
 </script>
@@ -178,7 +229,7 @@
       <Logo class="art-logo" />
       <h2 class="title">Один аккаунт<br />на весь Лос‑Сантос</h2>
       <ul>
-        <li><span><ShieldCheck size={15} /></span>Вход с подтверждением по почте</li>
+        <li><span><ShieldCheck size={15} /></span>Вход с подтверждением в authenticator</li>
         <li><span><User size={15} /></span>Персонажи и статистика в лаунчере</li>
         <li><span><KeyRound size={15} /></span>Форум, магазин и поддержка — с теми же данными</li>
       </ul>
@@ -217,14 +268,59 @@
                 </button>
                 <div class="foot">
                   Нет аккаунта?
-                  <button type="button" class="link strong" onclick={() => app.open('register')}>Создать NOVA ID</button>
+                  <button type="button" class="link strong" onclick={() => go('register')}>Создать NOVA ID</button>
                 </div>
               </form>
+            {:else if step === 'register'}
+              <form onsubmit={submitRegister} novalidate>
+                <button type="button" class="back" onclick={() => go('login')}><ArrowLeft size={15} /> Назад</button>
+                <h1>Создать NOVA ID</h1>
+                <p class="lead">Аккаунт для лаунчера, форума, магазина и поддержки. Подтвердим почту кодом.</p>
+                <div class="fields">
+                  <Field bind:value={regLogin} label="Логин" icon={User} autocomplete="username" invalid={!!error} autofocus />
+                  <Field bind:value={regEmail} label="Почта" icon={Mail} type="email" autocomplete="email" invalid={!!error} />
+                  <Field bind:value={regPassword} label="Пароль" icon={Lock} type="password" autocomplete="new-password" invalid={!!error} />
+                </div>
+                <div class="row">
+                  <label class="check">
+                    <input type="checkbox" bind:checked={remember} />
+                    <span class="box"><Check size={12} strokeWidth={3.5} /></span>
+                    Запомнить меня
+                  </label>
+                </div>
+                {#if error}<div class="error" role="alert">{error}</div>{/if}
+                <button class="btn btn-primary submit" disabled={pending || cooldown > 0}>
+                  {#if pending}<LoaderCircle size={18} class="spin" />{:else if cooldown}Подождите {cooldown} с{:else}Создать аккаунт <ArrowRight size={16} />{/if}
+                </button>
+                <div class="foot">
+                  Уже есть аккаунт?
+                  <button type="button" class="link strong" onclick={() => go('login')}>Войти</button>
+                </div>
+              </form>
+            {:else if step === 'register-code'}
+              <div>
+                <button class="back" onclick={() => back('register')}><ArrowLeft size={15} /> Назад</button>
+                <h1>Подтверждение входа</h1>
+                <p class="lead">Введите 6-значный код из <b>{factorMethod === 'totp' ? 'приложения authenticator' : masked}</b>.</p>
+                <div class="code-wrap">
+                  <CodeInput bind:this={registerCode} oncomplete={submitRegisterCode} disabled={pending} error={codeError} />
+                </div>
+                {#if error}<div class="error center" role="alert">{error}</div>{/if}
+                <div class="resend">
+                  {#if pending}
+                    <span class="muted"><LoaderCircle size={14} class="spin" /> Проверяем код</span>
+                  {:else if cooldown}
+                    <span class="muted tnum">Отправить снова через 0:{String(cooldown).padStart(2, '0')}</span>
+                  {:else}
+                    <button class="link strong" onclick={resend}>Повторить вход</button>
+                  {/if}
+                </div>
+              </div>
             {:else if step === 'code'}
               <div>
-                <button class="back" onclick={back}><ArrowLeft size={15} /> Назад</button>
+                <button class="back" onclick={() => back()}><ArrowLeft size={15} /> Назад</button>
                 <h1>Подтвердите вход</h1>
-                <p class="lead">Мы отправили 6-значный код на <b>{masked}</b>. Он действует 10 минут.</p>
+                <p class="lead">Введите 6-значный код из <b>{factorMethod === 'totp' ? 'приложения authenticator' : masked}</b>.</p>
                 <div class="code-wrap">
                   <CodeInput bind:this={code} oncomplete={submitCode} disabled={pending} error={codeError} />
                 </div>
@@ -235,7 +331,7 @@
                   {:else if cooldown}
                     <span class="muted tnum">Отправить снова через 0:{String(cooldown).padStart(2, '0')}</span>
                   {:else}
-                    <button class="link strong" onclick={resend}>Отправить код ещё раз</button>
+                    <button class="link strong" onclick={resend}>Повторить вход</button>
                   {/if}
                 </div>
               </div>

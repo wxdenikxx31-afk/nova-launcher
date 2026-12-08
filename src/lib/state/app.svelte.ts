@@ -1,9 +1,9 @@
 import { bridge } from '$lib/bridge';
 import type {
-  AppInfo, GamePhase, GameProgress, GameStatus, Links, NewsItem, Profile, Server, Settings,
+  AppInfo, GameEdition, GamePhase, GameProgress, GameStatus, Links, NewsItem, Profile, Server, Settings,
 } from '$lib/bridge';
 
-export type View = 'home' | 'news' | 'changelog' | 'profile' | 'settings' | 'auth';
+export type View = 'home' | 'news' | 'changelog' | 'mods' | 'profile' | 'settings' | 'auth';
 export type ToastKind = 'info' | 'success' | 'error';
 
 export interface Toast {
@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS: Settings = {
   betaChannel: false,
   language: 'ru',
   favorites: [],
+  winter: 'auto',
 };
 
 const BUSY: GamePhase[] = ['checking', 'downloading', 'verifying', 'launching'];
@@ -55,6 +56,7 @@ class AppState {
 
   news = $state<NewsItem[]>([]);
   newsOk = $state(false);
+  newsLoading = $state(false);
 
   signedIn = $state(false);
   login = $state('');
@@ -81,11 +83,18 @@ class AppState {
   #gameTimer = 0;
   #sawGame = false;
   #launchAt = 0;
+  #newsAt = Date.now();
 
   selected = $derived(this.servers.find((s) => s.id === this.selectedId) ?? null);
   online = $derived(this.servers.reduce((n, s) => n + s.online, 0));
   busy = $derived(BUSY.includes(this.phase));
   unread = $derived(this.notices.filter((n) => !n.read).length);
+  windowHidden = $state(false);
+  edition = $state<GameEdition | ''>('');
+  winterOn = $derived(
+    this.settings.winter === 'on' || (this.settings.winter === 'auto' && [11, 0, 1].includes(new Date().getMonth())),
+  );
+  snowLive = $derived(this.winterOn && !this.windowHidden);
 
   async boot() {
     this.#listen();
@@ -112,8 +121,12 @@ class AppState {
       if (best) this.selectedId = best.id;
     }
 
-    this.#pollTimer = window.setInterval(() => this.refreshServers(), 20_000);
+    this.#pollTimer = window.setInterval(() => {
+      this.refreshServers();
+      if (!this.windowHidden && Date.now() - this.#newsAt > 600_000) this.refreshNews();
+    }, 20_000);
     this.#watchGame();
+    this.#watchWindow();
     this.ready = true;
 
     this.notify('update', 'Лаунчер обновлён до 4.0', 'Новый интерфейс, NOVA ID и профиль игрока прямо в лаунчере.');
@@ -158,13 +171,34 @@ class AppState {
     clearInterval(this.#gameTimer);
   }
 
+  async #watchWindow() {
+    const sync = async () => {
+      let minimized = false;
+      if (bridge.runtime === 'tauri') {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        minimized = await getCurrentWindow().isMinimized().catch(() => false);
+      }
+      this.windowHidden = document.hidden || minimized;
+    };
+    document.addEventListener('visibilitychange', sync);
+    if (bridge.runtime !== 'tauri') return;
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    const win = getCurrentWindow();
+    win.onResized(sync);
+    win.onFocusChanged(sync);
+  }
+
   async #watchGame() {
     if (bridge.runtime !== 'tauri') return;
     const { invoke } = await import('@tauri-apps/api/core');
     const tick = async () => {
-      const p = await invoke<{ game: boolean; boot: boolean }>('game_processes').catch(() => null);
+      const p = await invoke<{ game: boolean; boot: boolean; edition: GameEdition | '' }>('game_processes').catch(() => null);
       if (!p) return;
       if (p.game) this.#sawGame = true;
+      if (p.edition && p.edition !== this.edition) {
+        this.edition = p.edition;
+        this.#writeSession();
+      }
       if ((this.phase === 'idle' || this.phase === 'launching') && p.game) {
         this.phase = 'running';
         if (!this.sessionStarted) this.sessionStarted = Date.now();
@@ -177,7 +211,20 @@ class AppState {
     this.#gameTimer = window.setInterval(tick, 3000);
   }
 
+  #writeSession() {
+    const s = this.selected;
+    if (!s) return;
+    bridge.session.write({
+      server: { id: s.id, name: s.name, address: s.address },
+      edition: this.edition,
+      startedAt: this.sessionStarted || Date.now(),
+      launcherVersion: this.info.version,
+    });
+  }
+
   #endSession() {
+    this.edition = '';
+    bridge.session.clear();
     const minutes = this.sessionStarted ? Math.max(1, Math.round((Date.now() - this.sessionStarted) / 60000)) : 0;
     this.phase = 'idle';
     this.sessionStarted = 0;
@@ -205,6 +252,7 @@ class AppState {
       this.sessionStarted = Date.now();
       this.#launchAt = Date.now();
       this.#sawGame = false;
+      this.#writeSession();
       this.toast('success', 'Игра запущена', server ? `Подключаемся к ${server}` : undefined);
       this.notify('game', 'Игра запущена', server ? `Сервер ${server}` : 'Приятной игры');
       if (this.settings.afterLaunch !== 'keep') bridge.app.minimize();
@@ -230,10 +278,18 @@ class AppState {
     if (res.ok) this.servers = res.list;
   }
 
-  async refreshNews() {
-    const res = await bridge.net.news();
-    this.newsOk = res.ok;
-    this.news = res.items;
+  async refreshNews(manual = false) {
+    if (this.newsLoading) return;
+    this.newsLoading = true;
+    this.#newsAt = Date.now();
+    const res = await bridge.net.news().catch(() => null);
+    this.newsLoading = false;
+    this.newsOk = !!res?.ok;
+    if (res?.ok) this.news = res.items;
+    if (manual) {
+      if (res?.ok) this.toast('success', 'Новости обновлены');
+      else this.toast('error', 'Не удалось обновить новости', 'Показаны последние сохранённые');
+    }
   }
 
   async refreshStatus() {
@@ -300,18 +356,18 @@ class AppState {
     if (this.view === 'profile') this.go('home');
   }
 
+  authMode = $state<'login' | 'recover'>('login');
+
   requireAuth(ret: AppState['authReturn']) {
-    if (bridge.runtime === 'tauri') {
-      this.openNovaId(ret === 'profile' ? 'profile' : 'auth');
-      return;
-    }
+    this.authMode = 'login';
     this.authReturn = ret;
     this.go('auth');
   }
 
-  async openNovaId(path = '') {
-    const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('novaid_open', { path }).catch((e) => this.toast('error', 'Не удалось открыть NOVA ID', String(e)));
+  openRecovery() {
+    this.authMode = 'recover';
+    this.authReturn = null;
+    this.go('auth');
   }
 
   async play(force = false) {

@@ -1,11 +1,26 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ChevronDown, Plus, RefreshCw, Wrench } from '@lucide/svelte';
-  import { bridge, type ChangeKind, type ChangelogRelease } from '$lib/bridge';
+  import {
+    Award, Backpack, Briefcase, Car, ChevronDown, Coins, Compass, Crosshair, Flame, Fuel, Gift,
+    HeartPulse, House, Lock, MapPin, Megaphone, Monitor, PawPrint, Plus, RefreshCw, Shield, Shirt,
+    Smartphone, Snowflake, Sparkles, Trophy, Wrench,
+  } from '@lucide/svelte';
+  import {
+    bridge,
+    type BulletKind,
+    type ChangeKind,
+    type ChangelogRelease,
+    type ChangelogSection,
+    type FeedSource,
+    type PatchScale,
+    type SectionIcon,
+  } from '$lib/bridge';
+  import { app } from '$lib/state/app.svelte';
   import { ago, dateLong, plural } from '$lib/format';
+  import PatchText from '$lib/ui/PatchText.svelte';
   import Segmented from '$lib/ui/Segmented.svelte';
 
-  type Filter = 'all' | ChangeKind;
+  type Tab = 'game' | 'launcher';
 
   const KINDS: { id: ChangeKind; title: string; icon: typeof Plus }[] = [
     { id: 'added', title: 'Добавлено', icon: Plus },
@@ -13,116 +28,380 @@
     { id: 'fixed', title: 'Исправлено', icon: Wrench },
   ];
 
+  const ICONS: Record<SectionIcon, typeof Sparkles> = {
+    shirt: Shirt,
+    car: Car,
+    shield: Shield,
+    crosshair: Crosshair,
+    snowflake: Snowflake,
+    gift: Gift,
+    trophy: Trophy,
+    monitor: Monitor,
+    wrench: Wrench,
+    coins: Coins,
+    paw: PawPrint,
+    map: MapPin,
+    phone: Smartphone,
+    award: Award,
+    briefcase: Briefcase,
+    home: House,
+    fuel: Fuel,
+    sparkles: Sparkles,
+    backpack: Backpack,
+    flame: Flame,
+    megaphone: Megaphone,
+    lock: Lock,
+    heart: HeartPulse,
+    compass: Compass,
+  };
+
+  const ICON_TONE: Partial<Record<SectionIcon, 'gold' | 'ice' | 'ok' | 'warm'>> = {
+    trophy: 'gold',
+    gift: 'gold',
+    award: 'gold',
+    coins: 'gold',
+    snowflake: 'ice',
+    monitor: 'ice',
+    phone: 'ice',
+    lock: 'ice',
+    heart: 'ok',
+    shield: 'ok',
+    crosshair: 'warm',
+    flame: 'warm',
+    megaphone: 'warm',
+  };
+
+  const SCALE_LABEL: Record<PatchScale, string> = {
+    major: 'Крупное',
+    patch: 'Обновление',
+    hotfix: 'Хотфикс',
+  };
+
+  const BULLET_LABEL: Record<BulletKind, string> = {
+    new: 'Новое',
+    balance: 'Баланс',
+    fix: 'Фикс',
+    change: 'Изменено',
+  };
+
+  const SOURCES: Record<Tab, string> = {
+    game: 'Сводка игровых обновлений NOVA RP',
+    launcher: 'Релизы лаунчера с GitHub',
+  };
+
+  let tab = $state<Tab>('game');
   let releases = $state<ChangelogRelease[]>([]);
   let loading = $state(true);
+  let failed = $state(false);
+  let source = $state<FeedSource>('demo');
   let page = $state(1);
   let lastPage = $state(1);
-  let filter = $state<Filter>('all');
   let open = $state<Record<number, boolean>>({});
+  let token = 0;
 
   async function load(next: number) {
+    const mine = ++token;
     loading = true;
-    const res = await bridge.net.changelog(next, 10);
-    releases = next === 1 ? res.items : [...releases, ...res.items];
-    if (next === 1 && res.items[0]) open[res.items[0].id] = true;
-    page = res.currentPage;
-    lastPage = res.lastPage;
+    failed = false;
+    const res = await (tab === 'game' ? bridge.net.changelog(next, 10) : bridge.net.launcherReleases(next, 10)).catch(() => null);
+    if (mine !== token) return;
+    if (!res?.ok) {
+      failed = true;
+      if (next === 1) releases = [];
+    } else {
+      releases = next === 1 ? res.items : [...releases, ...res.items];
+      if (next === 1 && res.items[0]) open[res.items[0].id] = true;
+      page = res.currentPage;
+      lastPage = res.lastPage;
+      source = res.source ?? 'remote';
+    }
     loading = false;
+  }
+
+  function switchTab(next: Tab) {
+    tab = next;
+    releases = [];
+    load(1);
+  }
+
+  function formatVer(r: ChangelogRelease) {
+    if (tab === 'launcher') return `v${r.version}`;
+    return /^\d{1,2}\.\d{1,2}$/.test(r.version) ? r.version : `v${r.version}`;
+  }
+
+  function totalChanges(r: ChangelogRelease) {
+    if (r.sections?.length) return r.sections.reduce((n, s) => n + s.items.length, 0);
+    return r.entries.length;
+  }
+
+  type PackedRow =
+    | { kind: 'full'; sec: ChangelogSection; twoCols: boolean }
+    | { kind: 'masonry'; left: ChangelogSection[]; right: ChangelogSection[] };
+
+  function estimateWeight(sec: ChangelogSection): number {
+    let lines = 3.4;
+    for (const it of sec.items) {
+      const chars = (it.subject ? it.subject.length + 3 : 0) + it.text.length;
+      lines += Math.max(1.2, Math.ceil(chars / 44) * 1.15) + 0.45;
+    }
+    return lines;
+  }
+
+  function isFullSection(sec: ChangelogSection, total: number): boolean {
+    if (total === 1) return true;
+    const w = estimateWeight(sec);
+    return sec.items.length >= 6 || w >= 22;
+  }
+
+  function balanceTwoCols(group: ChangelogSection[]): { left: ChangelogSection[]; right: ChangelogSection[] } {
+    const n = group.length;
+    const weights = group.map(estimateWeight);
+    const total = weights.reduce((a, b) => a + b, 0);
+
+    if (n <= 12) {
+      let bestMask = 0;
+      let bestScore = Infinity;
+      const limit = 1 << n;
+      for (let mask = 1; mask < limit - 1; mask++) {
+        if ((mask & 1) === 0) continue;
+        let leftSum = 0;
+        let leftCount = 0;
+        for (let i = 0; i < n; i++) {
+          if (mask & (1 << i)) {
+            leftSum += weights[i];
+            leftCount++;
+          }
+        }
+        const rightSum = total - leftSum;
+        const diff = Math.abs(leftSum - rightSum);
+        const bias = leftSum < rightSum ? 0.35 : 0;
+        const countBias = Math.abs(leftCount - (n - leftCount)) * 0.05;
+        const score = diff + bias + countBias;
+        if (score < bestScore) {
+          bestScore = score;
+          bestMask = mask;
+        }
+      }
+      const left: ChangelogSection[] = [];
+      const right: ChangelogSection[] = [];
+      for (let i = 0; i < n; i++) {
+        if (bestMask & (1 << i)) left.push(group[i]);
+        else right.push(group[i]);
+      }
+      return { left, right };
+    }
+
+    const left: ChangelogSection[] = [];
+    const right: ChangelogSection[] = [];
+    let lw = 0;
+    let rw = 0;
+    group.forEach((sec, i) => {
+      if (lw <= rw) {
+        left.push(sec);
+        lw += weights[i];
+      } else {
+        right.push(sec);
+        rw += weights[i];
+      }
+    });
+    return { left, right };
+  }
+
+  function packSections(all: ChangelogSection[]): PackedRow[] {
+    const rows: PackedRow[] = [];
+    let buffer: ChangelogSection[] = [];
+
+    const flush = () => {
+      if (!buffer.length) return;
+      if (buffer.length === 1) {
+        const only = buffer[0];
+        rows.push({ kind: 'full', sec: only, twoCols: only.items.length >= 4 });
+      } else {
+        const { left, right } = balanceTwoCols(buffer);
+        rows.push({ kind: 'masonry', left, right });
+      }
+      buffer = [];
+    };
+
+    for (const sec of all) {
+      if (isFullSection(sec, all.length)) {
+        flush();
+        const avgLen =
+          sec.items.reduce((n, i) => n + i.text.length + (i.subject?.length ?? 0), 0) / Math.max(1, sec.items.length);
+        rows.push({ kind: 'full', sec, twoCols: sec.items.length >= 6 && avgLen < 120 });
+      } else {
+        buffer.push(sec);
+      }
+    }
+    flush();
+    return rows;
   }
 
   onMount(() => {
     load(1);
   });
 
-  const totals = $derived.by(() => {
-    const t = { all: 0, added: 0, fixed: 0, changed: 0 };
-    for (const r of releases) for (const e of r.entries) {
-      t[e.type]++;
-      t.all++;
-    }
-    return t;
-  });
-
-  const visible = $derived(
-    filter === 'all' ? releases : releases.filter((r) => r.entries.some((e) => e.type === filter)),
-  );
+  const current = $derived(app.info.version.replace(/^v/i, ''));
 </script>
+
+{#snippet sectionCard(sec: ChangelogSection, twoCols = false)}
+  {@const Icon = ICONS[sec.icon] ?? Sparkles}
+  {@const tone = ICON_TONE[sec.icon] ?? 'base'}
+  <section class="sec" class:cols-2={twoCols}>
+    <div class="sec-head">
+      <span class="sec-ico tone-{tone}"><Icon size={15} strokeWidth={1.9} /></span>
+      <h3>{sec.title}</h3>
+      <span class="sec-n tnum">{sec.items.length}</span>
+    </div>
+    <ul class="bullets">
+      {#each sec.items as item (item.id)}
+        <li class="k-{item.kind}">
+          <span class="dot" title={BULLET_LABEL[item.kind]} aria-hidden="true"></span>
+          <span class="b-txt">
+            {#if item.subject}<b class="subj">{item.subject}</b><span class="colon">—</span>{/if}
+            <PatchText text={item.text} />
+          </span>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/snippet}
 
 <div class="page">
   <header>
     <div>
       <h1 class="title">Обновления</h1>
-      <p>История изменений игры — что добавили, поменяли и починили</p>
+      <p>
+        {SOURCES[tab]}
+        {#if source === 'cache' && !failed}<span class="stale">· показаны сохранённые данные, нет связи</span>{/if}
+      </p>
     </div>
     <Segmented
-      options={['all', 'added', 'changed', 'fixed'] as Filter[]}
-      bind:value={filter}
-      labels={{
-        all: `Все · ${totals.all}`,
-        added: `Добавлено · ${totals.added}`,
-        changed: `Изменено · ${totals.changed}`,
-        fixed: `Исправлено · ${totals.fixed}`,
-      }}
+      options={['game', 'launcher'] as Tab[]}
+      value={tab}
+      labels={{ game: 'Игра', launcher: 'Лаунчер' }}
+      onchange={switchTab}
     />
   </header>
 
   <ol class="timeline">
-    {#each visible as r, i (r.id)}
+    {#each releases as r, i (r.id)}
       {@const isOpen = !!open[r.id]}
-      <li style="--i: {i}" class:first={i === 0}>
+      {@const count = totalChanges(r)}
+      {@const isMajor = r.scale === 'major'}
+      <li style="--i: {i}" class:first={i === 0} class:major={isMajor}>
         <div class="rail">
           <span class="node"></span>
           <span class="date">{dateLong(r.publishedAt)}</span>
           <span class="ago">{ago(r.publishedAt)}</span>
         </div>
 
-        <div class="panel release" class:open={isOpen}>
+        <article class="panel release" class:open={isOpen} class:major={isMajor}>
           <button class="head" onclick={() => (open[r.id] = !isOpen)} aria-expanded={isOpen}>
-            <span class="ver mono">v{r.version}</span>
-            <span class="titles">
-              <span class="title">{r.title}</span>
-              <span class="summary">{r.summary}</span>
-            </span>
-            <span class="badges">
-              {#each KINDS as k (k.id)}
-                {@const n = r.entries.filter((e) => e.type === k.id).length}
-                {#if n}
-                  <span class="badge b-{k.id}"><k.icon size={11} strokeWidth={2.6} /> {n}</span>
+            <div class="head-top">
+              <div class="pills">
+                <span class="ver mono">{formatVer(r)}</span>
+                {#if r.scale}
+                  <span class="scale sc-{r.scale}">{SCALE_LABEL[r.scale]}</span>
                 {/if}
-              {/each}
-            </span>
-            <span class="chev"><ChevronDown size={18} /></span>
+                {#if tab === 'launcher' && r.version === current}
+                  <span class="tag tag-ok">Установлена</span>
+                {/if}
+              </div>
+
+              <div class="head-right">
+                {#if count}
+                  <span class="stat tnum">{count} {plural(count, 'пункт', 'пункта', 'пунктов')}</span>
+                {/if}
+                <span class="chev"><ChevronDown size={18} /></span>
+              </div>
+            </div>
+
+            <div class="titles">
+              <span class="r-title">{r.title}</span>
+              {#if r.summary}
+                <span class="summary">{r.summary}</span>
+              {/if}
+            </div>
+
+            {#if r.highlights?.length}
+              <div class="chips">
+                {#each r.highlights as h (h)}
+                  <span class="chip">{h}</span>
+                {/each}
+              </div>
+            {/if}
           </button>
 
           <div class="body">
             <div class="inner">
-              {#each KINDS as k (k.id)}
-                {@const items = r.entries.filter((e) => e.type === k.id)}
-                {#if items.length && (filter === 'all' || filter === k.id)}
-                  <section>
-                    <h3 class="h-{k.id}">
-                      <span class="tile"><k.icon size={13} strokeWidth={2.6} /></span>
-                      {k.title}
-                      <em>{items.length} {plural(items.length, 'пункт', 'пункта', 'пунктов')}</em>
-                    </h3>
-                    <ul>
-                      {#each items as e (e.id)}<li>{e.content}</li>{/each}
-                    </ul>
-                  </section>
-                {/if}
-              {/each}
+              {#if r.sections?.length}
+                {@const rows = packSections(r.sections)}
+                <div class="sections">
+                  {#each rows as row, ri (ri)}
+                    {#if row.kind === 'full'}
+                      {@render sectionCard(row.sec, row.twoCols)}
+                    {:else}
+                      <div class="masonry">
+                        <div class="col">
+                          {#each row.left as sec (sec.id)}
+                            {@render sectionCard(sec, false)}
+                          {/each}
+                        </div>
+                        <div class="col">
+                          {#each row.right as sec (sec.id)}
+                            {@render sectionCard(sec, false)}
+                          {/each}
+                        </div>
+                      </div>
+                    {/if}
+                  {/each}
+                </div>
+              {:else}
+                <div class="legacy-grid">
+                  {#each KINDS as k (k.id)}
+                    {@const items = r.entries.filter((e) => e.type === k.id)}
+                    {#if items.length}
+                      <section class="sec">
+                        <div class="sec-head">
+                          <span class="sec-ico leg-{k.id}"><k.icon size={13} strokeWidth={2.5} /></span>
+                          <h3>{k.title}</h3>
+                          <span class="sec-n tnum">{items.length}</span>
+                        </div>
+                        <ul class="bullets">
+                          {#each items as e (e.id)}
+                            <li class="k-{k.id === 'added' ? 'new' : k.id === 'fixed' ? 'fix' : 'change'}">
+                              <span class="dot" aria-hidden="true"></span>
+                              <span class="b-txt"><PatchText text={e.content} /></span>
+                            </li>
+                          {/each}
+                        </ul>
+                      </section>
+                    {/if}
+                  {/each}
+                </div>
+              {/if}
             </div>
           </div>
-        </div>
+        </article>
       </li>
     {:else}
       {#if loading}
         {#each [0, 1, 2] as i (i)}<li><div></div><div class="skeleton sk"></div></li>{/each}
+      {:else}
+        <li class="empty">
+          <div></div>
+          <div class="panel empty-box">
+            <span class="r-title">{failed ? 'Не удалось загрузить обновления' : 'Пока нет записей'}</span>
+            <span class="summary">{failed ? 'Проверьте подключение к интернету и попробуйте ещё раз' : 'Как только выйдет обновление, оно появится здесь'}</span>
+            {#if failed}<button class="btn btn-secondary btn-sm" onclick={() => load(1)}>Повторить</button>{/if}
+          </div>
+        </li>
       {/if}
     {/each}
   </ol>
 
-  {#if page < lastPage}
+  {#if page < lastPage && releases.length}
     <div class="more">
       <button class="btn btn-secondary" onclick={() => load(page + 1)} disabled={loading}>Показать ещё</button>
     </div>
@@ -144,7 +423,7 @@
     margin-bottom: 24px;
   }
 
-  h1 {
+  h1.title {
     margin: 0;
     font-size: 32px;
   }
@@ -152,6 +431,10 @@
   header p {
     margin: 8px 0 0;
     color: var(--fg-3);
+  }
+
+  .stale {
+    color: var(--nova);
   }
 
   .timeline {
@@ -162,16 +445,16 @@
 
   .timeline > li {
     display: grid;
-    grid-template-columns: 150px minmax(0, 1fr);
+    grid-template-columns: 142px minmax(0, 1fr);
     gap: 18px;
-    animation: in 460ms var(--ease) both;
-    animation-delay: calc(var(--i, 0) * 50ms);
+    animation: in 420ms var(--ease) both;
+    animation-delay: calc(var(--i, 0) * 45ms);
   }
 
   @keyframes in {
     from {
       opacity: 0;
-      transform: translateY(12px);
+      transform: translateY(10px);
     }
   }
 
@@ -208,8 +491,13 @@
     box-shadow: inset 0 0 0 2px var(--line-3);
   }
 
-  .first .node {
+  .first .node,
+  li.major .node {
     box-shadow: inset 0 0 0 2px var(--nova);
+  }
+
+  li.major .node {
+    background: rgb(255 195 0 / 0.25);
   }
 
   .date {
@@ -223,97 +511,161 @@
   }
 
   .release {
-    margin-bottom: 12px;
+    position: relative;
+    margin-bottom: 14px;
     overflow: hidden;
+    transition: box-shadow var(--fast) var(--ease);
+  }
+
+  .release.major {
+    box-shadow:
+      inset 0 0 0 1px rgb(255 195 0 / 0.22),
+      inset 0 2px 0 var(--nova);
+  }
+
+  .release.major .head {
+    background:
+      linear-gradient(105deg, rgb(255 195 0 / 0.08), transparent 48%),
+      repeating-linear-gradient(135deg, rgb(255 195 0 / 0.06) 0 1px, transparent 1px 11px);
   }
 
   .head {
-    display: flex;
-    align-items: center;
-    gap: 16px;
+    display: grid;
+    gap: 10px;
     width: 100%;
-    padding: 16px 18px;
+    padding: 16px 20px;
     text-align: left;
     transition: background-color 160ms ease;
   }
 
   .head:hover {
-    background: rgb(255 255 255 / 0.02);
+    background-color: rgb(255 255 255 / 0.02);
+  }
+
+  .head-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .ver {
-    flex: none;
-    padding: 6px 9px;
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
     border-radius: var(--r);
     font-size: 12px;
     font-weight: 700;
     color: var(--fg-2);
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(255 255 255 / 0.06);
   }
 
-  .first .ver {
+  .first .ver,
+  .release.major .ver {
     color: var(--nova-ink);
     background: var(--nova);
   }
 
-  .titles {
-    display: grid;
-    flex: 1;
-    gap: 3px;
-    min-width: 0;
+  .scale {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--r);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
   }
 
-  .title {
-    font-size: 16px;
-    font-weight: 700;
+  .sc-major {
+    color: var(--nova);
+    background: rgb(255 195 0 / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.35);
   }
 
-  .summary {
-    font-size: 13px;
-    color: var(--fg-3);
+  .sc-patch {
+    color: #9dc4f2;
+    background: rgb(127 178 229 / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(127 178 229 / 0.25);
   }
 
-  .badges {
+  .sc-hotfix {
+    color: var(--ok);
+    background: rgb(76 195 138 / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(76 195 138 / 0.28);
+  }
+
+  .head-right {
     display: flex;
+    align-items: center;
     gap: 12px;
   }
 
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12.5px;
-    font-weight: 600;
-  }
-
-  .b-added,
-  .h-added .tile {
-    color: var(--ok);
-  }
-
-  .b-fixed,
-  .h-fixed .tile {
-    color: #7fb2e5;
-  }
-
-  .b-changed,
-  .h-changed .tile {
-    color: var(--nova);
+  .stat {
+    font-size: 12px;
+    color: var(--fg-3);
   }
 
   .chev {
+    display: grid;
     color: var(--fg-3);
-    transition: transform 300ms var(--ease);
+    transition: transform 280ms var(--ease);
   }
 
   .open .chev {
     transform: rotate(180deg);
   }
 
+  .titles {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .r-title {
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--fg);
+  }
+
+  .summary {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--fg-3);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--fg-2);
+    background: rgb(255 255 255 / 0.035);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
   .body {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows 360ms var(--ease);
+    transition: grid-template-rows 340ms var(--ease);
   }
 
   .open .body {
@@ -321,43 +673,124 @@
   }
 
   .inner {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 20px;
     min-height: 0;
     overflow: hidden;
-    padding: 0 18px;
+    padding: 0 20px;
     opacity: 0;
     transition:
-      opacity 240ms ease,
-      padding 360ms var(--ease);
+      opacity 220ms ease,
+      padding 340ms var(--ease);
   }
 
   .open .inner {
-    padding: 4px 18px 20px;
+    padding: 4px 20px 20px;
     opacity: 1;
   }
 
-  h3 {
+  .sections {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 14px;
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+
+  .masonry {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .col > .sec:last-child {
+    flex: 1;
+  }
+
+  .legacy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    padding-top: 14px;
+    box-shadow: inset 0 1px 0 var(--line);
+  }
+
+  .sec {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: var(--r);
+    background: rgb(255 255 255 / 0.02);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .sec-head {
     display: flex;
     align-items: center;
-    gap: 9px;
-    margin: 0 0 10px;
-    font-size: 13px;
-    font-weight: 700;
+    gap: 10px;
   }
 
-  .tile {
+  .sec-ico {
     display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    color: var(--fg-2);
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line-2);
   }
 
-  h3 em {
-    font-style: normal;
-    font-weight: 500;
+  .tone-gold,
+  .leg-changed {
+    color: var(--nova);
+    background: rgb(255 195 0 / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.25);
+  }
+
+  .tone-ice,
+  .leg-fixed {
+    color: #8cc4ff;
+    background: rgb(140 196 255 / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(140 196 255 / 0.24);
+  }
+
+  .tone-ok,
+  .leg-added {
+    color: var(--ok);
+    background: rgb(76 195 138 / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(76 195 138 / 0.25);
+  }
+
+  .tone-warm {
+    color: #ffab5e;
+    background: rgb(255 171 94 / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(255 171 94 / 0.25);
+  }
+
+  h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--fg);
+  }
+
+  .sec-n {
+    font-size: 11.5px;
+    font-weight: 600;
     color: var(--fg-3);
   }
 
-  ul {
+  .bullets {
     display: grid;
     gap: 8px;
     margin: 0;
@@ -365,26 +798,65 @@
     list-style: none;
   }
 
-  ul li {
-    position: relative;
-    padding-left: 14px;
+  .cols-2 .bullets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 20px;
+  }
+
+  .bullets li {
+    display: grid;
+    grid-template-columns: 6px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
     font-size: 13px;
+    line-height: 1.5;
     color: var(--fg-2);
   }
 
-  ul li::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 9px;
-    width: 6px;
-    height: 1px;
+  .dot {
+    width: 5px;
+    height: 5px;
+    margin-top: 7px;
+    border-radius: 50%;
     background: var(--fg-3);
   }
 
+  .k-new .dot {
+    background: var(--ok);
+  }
+
+  .k-balance .dot {
+    background: var(--nova);
+  }
+
+  .k-fix .dot {
+    background: #7fb2e5;
+  }
+
+  .b-txt {
+    min-width: 0;
+  }
+
+  .subj {
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .colon {
+    margin: 0 6px;
+    color: var(--fg-3);
+  }
+
+  .empty-box {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    padding: 20px 22px;
+  }
+
   .sk {
-    height: 76px;
-    margin-bottom: 12px;
+    height: 106px;
+    margin-bottom: 14px;
     border-radius: var(--r-panel);
   }
 
@@ -392,5 +864,12 @@
     display: flex;
     justify-content: center;
     padding-top: 6px;
+  }
+
+  @media (max-width: 980px) {
+    .masonry,
+    .cols-2 .bullets {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

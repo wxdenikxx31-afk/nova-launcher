@@ -74,6 +74,17 @@ export function withCore(base: Bridge): Bridge {
         close: base.app.close,
         openExternal: base.app.openExternal,
       },
+      auth: base.auth,
+      mods: base.mods,
+      session: base.session,
+      net: {
+        ...b.net,
+        changelog: async (page, perPage) => {
+          const own = await base.net.changelog(page, perPage).catch(() => null);
+          return own?.ok && own.items.length ? own : b.net.changelog(page, perPage);
+        },
+        launcherReleases: base.net.launcherReleases,
+      },
       system: base.system,
       settings: base.settings,
     } satisfies Bridge;
@@ -109,6 +120,7 @@ export function withCore(base: Bridge): Bridge {
     new Proxy({} as Bridge[G] & object, {
       get: (_, name: string) => async (...args: unknown[]) => {
         const b = await pick();
+        if (g === 'net' && name === 'launcherReleases') return base.net.launcherReleases(...(args as [number, number]));
         const target = (g === 'game' && b === base ? ownGame : b[g]) as unknown as Record<string, Fn>;
         const r = await target[name](...args);
         if (g === 'net' && name === 'servers') for (const sv of (r as { list?: { id: number; address: string }[] }).list ?? []) servers.set(sv.id, sv.address);
@@ -122,6 +134,8 @@ export function withCore(base: Bridge): Bridge {
     net: wrap('net'),
     servers: wrap('servers'),
     auth: wrap('auth'),
+    mods: base.mods,
+    session: base.session,
     game: wrap('game'),
     updater: wrap('updater'),
     system: base.system,

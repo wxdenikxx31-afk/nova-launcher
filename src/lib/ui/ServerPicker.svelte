@@ -1,29 +1,62 @@
 <script lang="ts">
-  import { Check, Star } from '@lucide/svelte';
+  import { Check, Search, Star } from '@lucide/svelte';
+  import type { Server } from '$lib/bridge';
   import { app } from '$lib/state/app.svelte';
   import { num, waitTime } from '$lib/format';
   import { outside, pop } from './popover';
 
-  const list = $derived(
-    [...app.servers].sort((a, b) => {
-      const fa = app.settings.favorites.includes(a.id) ? 0 : 1;
-      const fb = app.settings.favorites.includes(b.id) ? 0 : 1;
-      return fa - fb || a.id - b.id;
-    }),
-  );
+  const FAV = 'Избранное';
+
+  const tagsOf = (s: Server) => [
+    ...(s.isNew ? ['NEW'] : []),
+    ...(s.multiplier > 1 ? [`x${s.multiplier} опыт`] : []),
+    ...(s.recommended ? ['Новичкам'] : []),
+    ...(s.tags ?? []),
+  ];
+
+  let query = $state('');
+  let active = $state<string[]>([]);
+
+  const chips = $derived([
+    ...(app.settings.favorites.length ? [FAV] : []),
+    ...new Set(app.servers.flatMap(tagsOf)),
+  ]);
+
+  const list = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    return [...app.servers]
+      .filter((s) => !q || s.name.toLowerCase().includes(q) || s.tag.includes(q))
+      .filter((s) =>
+        active.every((c) => (c === FAV ? app.settings.favorites.includes(s.id) : tagsOf(s).includes(c))),
+      )
+      .sort((a, b) => {
+        const fa = app.settings.favorites.includes(a.id) ? 0 : 1;
+        const fb = app.settings.favorites.includes(b.id) ? 0 : 1;
+        return fa - fb || a.id - b.id;
+      });
+  });
 
   let root: HTMLDivElement;
+  let search: HTMLInputElement;
+
+  function toggle(chip: string) {
+    active = active.includes(chip) ? active.filter((c) => c !== chip) : [...active, chip];
+  }
 
   function keys(e: KeyboardEvent) {
+    if (e.key === 'Enter' && document.activeElement === search && list.length === 1 && list[0].isOnline) {
+      app.selectServer(list[0].id);
+      return;
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const rows = [...root.querySelectorAll<HTMLButtonElement>('.pick')];
-    const i = rows.indexOf(document.activeElement as HTMLButtonElement);
+    const rows: HTMLElement[] = [search, ...root.querySelectorAll<HTMLButtonElement>('.pick:not(:disabled)')];
+    const i = rows.indexOf(document.activeElement as HTMLElement);
     rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
   }
 
   $effect(() => {
-    root.querySelector<HTMLButtonElement>('.pick.current')?.focus({ preventScroll: true });
+    search.focus({ preventScroll: true });
   });
 </script>
 
@@ -35,6 +68,20 @@
   use:outside={() => (app.pickerOpen = false)}
   onkeydown={keys}
 >
+  <div class="tools">
+    <label class="search">
+      <Search size={14} strokeWidth={1.6} />
+      <input bind:this={search} bind:value={query} type="search" placeholder="Найти сервер" aria-label="Поиск сервера" autocomplete="off" spellcheck="false" />
+    </label>
+    {#if chips.length}
+      <div class="chips" role="group" aria-label="Фильтры">
+        {#each chips as c (c)}
+          <button class="chip" class:on={active.includes(c)} aria-pressed={active.includes(c)} onclick={() => toggle(c)}>{c}</button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+
   <div class="head caption">
     <span></span>
     <span>Сервер</span>
@@ -44,11 +91,12 @@
     <span></span>
   </div>
 
-  <div role="listbox" aria-label="Сервера">
+  <div class="list" role="listbox" aria-label="Сервера">
     {#each list as s (s.id)}
       {@const load = s.online / (s.maxPlayers || 1)}
       {@const fav = app.settings.favorites.includes(s.id)}
       {@const current = s.id === app.selectedId}
+      {@const tags = tagsOf(s)}
       <div class="row" class:current>
         <button
           class="fav"
@@ -68,22 +116,22 @@
         >
           <span class="name">
             {s.name}
-            {#if s.recommended || s.multiplier > 1}
-              <span class="perks">
-                {[s.recommended && 'для новичков', s.multiplier > 1 && `x${s.multiplier} опыт`].filter(Boolean).join(', ')}
-              </span>
-            {/if}
+            {#if tags.length}<span class="perks">{tags.join(' · ')}</span>{/if}
           </span>
           <span class="online tnum">
             <span class="bar"><span style:transform="scaleX({load})" class:hot={load > 0.9}></span></span>
             {num(s.online)}<span class="max">/{num(s.maxPlayers)}</span>
           </span>
           <span class="entry tnum" class:wait={s.queue > 0}>
-            {s.queue ? `очередь ${num(s.queue)}, ${waitTime(s.queue)}` : 'сразу'}
+            {!s.isOnline ? 'недоступен' : s.queue ? `очередь ${num(s.queue)}, ${waitTime(s.queue)}` : 'сразу'}
           </span>
-          <span class="ping tnum r">{s.ping ?? '—'} мс</span>
+          <span class="ping tnum r">{s.ping ?? '—'}{s.ping != null ? ' мс' : ''}</span>
           <span class="check">{#if current}<Check size={15} strokeWidth={2} />{/if}</span>
         </button>
+      </div>
+    {:else}
+      <div class="none">
+        {app.servers.length ? 'Ничего не найдено' : app.serversOk ? 'Серверов пока нет' : 'Не удалось получить список серверов'}
       </div>
     {/each}
   </div>
@@ -103,6 +151,86 @@
     box-shadow:
       inset 0 0 0 1px var(--line-2),
       0 -16px 40px -12px rgb(0 0 0 / 0.6);
+  }
+
+  .tools {
+    display: grid;
+    gap: 8px;
+    padding: 8px 12px 10px;
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--r);
+    color: var(--fg-3);
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+
+  .search:focus-within {
+    box-shadow: inset 0 0 0 1px var(--nova);
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    font: inherit;
+    font-size: 13px;
+    color: var(--fg);
+    background: none;
+    border: 0;
+    outline: none;
+  }
+
+  .search input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--r);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--fg-2);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    transition:
+      color var(--fast) var(--ease),
+      background-color var(--fast) var(--ease);
+  }
+
+  .chip:hover {
+    color: var(--fg);
+  }
+
+  .chip.on {
+    color: var(--nova);
+    background: rgb(255 195 0 / 0.08);
+    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.4);
+  }
+
+  .list {
+    max-height: 312px;
+    overflow-y: auto;
+  }
+
+  .none {
+    padding: 22px 12px;
+    font-size: 13px;
+    text-align: center;
+    color: var(--fg-3);
   }
 
   .head,
@@ -187,12 +315,16 @@
 
   .name {
     display: grid;
+    min-width: 0;
     font-size: 14px;
     line-height: 18px;
     font-weight: 600;
   }
 
   .perks {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 12px;
     line-height: 16px;
     font-weight: 500;

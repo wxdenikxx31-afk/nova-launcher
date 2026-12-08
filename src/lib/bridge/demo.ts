@@ -2,7 +2,7 @@ import content from '../demo/content.json';
 import { createEmitter } from './emitter';
 import { browserSystemInfo } from './webinfo';
 import type {
-  Article, AuthResult, Bridge, ChangelogRelease, GamePhase, NewsItem, Profile, Server, Settings,
+  Article, AuthResult, Bridge, ChangelogPage, ChangelogRelease, GamePhase, Mod, NewsItem, Profile, Server, Settings,
 } from './types';
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -20,6 +20,8 @@ interface DemoStore {
   saved: { id: number; address: string };
   settings: Partial<Settings>;
   revoked: string[];
+  remember: boolean;
+  mods: Record<string, string>;
 }
 
 function readStore(): DemoStore {
@@ -30,6 +32,8 @@ function readStore(): DemoStore {
     saved: { id: 0, address: '' },
     settings: {},
     revoked: [],
+    remember: false,
+    mods: {},
   };
   try {
     return { ...fallback, ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') };
@@ -41,15 +45,55 @@ function readStore(): DemoStore {
 export function createDemoBridge(): Bridge {
   const events = createEmitter();
   const store = readStore();
-  const persist = () => localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  const persist = () => {
+    const snapshot = { ...store };
+    if (!store.remember) {
+      snapshot.signedIn = false;
+      snapshot.login = '';
+    }
+    localStorage.setItem(STORE_KEY, JSON.stringify(snapshot));
+  };
+  if (store.signedIn && !store.remember) {
+    store.signedIn = false;
+    store.login = '';
+    persist();
+  }
 
-  let pending: { login: string; attempts: number } | null = null;
-  let recovery = false;
+  let pending: { login: string; attempts: number; kind: 'signin' | 'register'; created: number; lastAttempt: number } | null = null;
+  let recovery: { attempts: number; created: number; lastAttempt: number } | null = null;
   let run = 0;
   let paused = false;
   let phase: GamePhase = 'idle';
 
   const servers = content.servers as Server[];
+  const modsResult = () => ({
+    ok: true,
+    source: 'demo' as const,
+    items: (content.mods as Pick<Mod, 'id' | 'title' | 'description' | 'category' | 'version' | 'author' | 'size' | 'url' | 'sha256' | 'preview' | 'features'>[]).map((m) => ({
+      ...m,
+      installed: m.id in store.mods,
+      installedVersion: store.mods[m.id] ?? null,
+      verified: true,
+    })),
+  });
+  const pageOf = (all: ChangelogRelease[], page: number, perPage: number, source: ChangelogPage['source']): ChangelogPage => ({
+    ok: true,
+    items: all.slice((page - 1) * perPage, page * perPage),
+    currentPage: page,
+    lastPage: Math.max(1, Math.ceil(all.length / perPage)),
+    total: all.length,
+    source,
+  });
+  const launcherDemo: ChangelogRelease[] = [
+    {
+      id: 1,
+      version: '4.0.3',
+      title: 'NOVA Launcher 4.0.3',
+      summary: 'Версия лаунчера в настройках.',
+      publishedAt: '2026-11-29T10:22:33Z',
+      entries: [{ id: 1, type: 'changed', content: 'В настройках показывается версия самого лаунчера, а не ядра NOVA' }],
+    },
+  ];
   const drift = new Map<number, number>();
 
   function setPhase(next: GamePhase) {
@@ -150,6 +194,32 @@ export function createDemoBridge(): Bridge {
     ok: false, code, message, retryAfter, login: '',
   });
 
+  async function verifyPending(kind: 'signin' | 'register', code: string, remember: boolean): Promise<AuthResult> {
+    await wait(jitter(650));
+    if (!pending || pending.kind !== kind) return fail('expired_code', 'Код устарел, запросите новый');
+    const now = Date.now() / 1000;
+    if (now - pending.created > 600) {
+      pending = null;
+      return fail('expired_code', 'Код устарел, запросите новый');
+    }
+    if (pending.attempts >= 4) {
+      if (now - pending.lastAttempt < 30) return fail('rate_limited', 'Слишком много попыток', 30);
+      pending.attempts = 0;
+    }
+    if (code === '000000' || !/^\d{6}$/.test(code)) {
+      pending.attempts++;
+      pending.lastAttempt = now;
+      if (pending.attempts >= 4) return fail('rate_limited', 'Слишком много попыток', 30);
+      return fail('invalid_code', 'Неверный код');
+    }
+    store.signedIn = true;
+    store.login = pending.login;
+    store.remember = remember;
+    pending = null;
+    persist();
+    return ok();
+  }
+
   return {
     runtime: 'demo',
     app: {
@@ -164,7 +234,57 @@ export function createDemoBridge(): Bridge {
         return true;
       },
     },
+    mods: {
+      async list() {
+        await wait(jitter(260));
+        return modsResult();
+      },
+      async install(id) {
+        await wait(jitter(900));
+        const m = (content.mods as Mod[]).find((x) => x.id === id);
+        if (!m) return { ok: false, message: 'Мод не найден в каталоге' };
+        store.mods[id] = m.version;
+        persist();
+        return { ok: true, message: '', mods: modsResult() };
+      },
+      async remove(id) {
+        await wait(jitter(300));
+        delete store.mods[id];
+        persist();
+        return { ok: true, message: '', mods: modsResult() };
+      },
+    },
+    session: {
+      write: async () => true,
+      clear: async () => {},
+    },
     net: {
+      async launcherReleases(page, perPage) {
+        await wait(jitter(300));
+        try {
+          const res = await fetch(`https://api.github.com/repos/${content.launcherRepo}/releases?per_page=30`, {
+            headers: { Accept: 'application/vnd.github+json' },
+          });
+          if (!res.ok) throw new Error(String(res.status));
+          const raw = (await res.json()) as { id: number; tag_name: string; name: string; body: string; published_at: string; draft: boolean; prerelease: boolean }[];
+          const all: ChangelogRelease[] = raw
+            .filter((r) => !r.draft && !r.prerelease)
+            .map((r) => {
+              const lines = (r.body || '').split(/\r?\n/).map((l) => l.replace(/^[-*+•\s]+/, '').trim()).filter(Boolean);
+              return {
+                id: r.id,
+                version: r.tag_name.replace(/^v/i, ''),
+                title: r.name || r.tag_name,
+                summary: lines[0] ?? '',
+                publishedAt: r.published_at,
+                entries: lines.map((content, i) => ({ id: i + 1, type: 'changed' as const, content })),
+              };
+            });
+          return pageOf(all, page, perPage, 'remote');
+        } catch {
+          return pageOf(launcherDemo, page, perPage, 'demo');
+        }
+      },
       async servers() {
         await wait(jitter(260));
         const list = servers.map((s) => {
@@ -174,7 +294,7 @@ export function createDemoBridge(): Bridge {
           const queue = s.queue ? Math.max(40, s.queue + Math.round(d / 2)) : 0;
           return { ...s, online, queue, ping: (s.ping ?? 20) + Math.round(Math.random() * 6) };
         });
-        return { ok: true, online: list.reduce((n, s) => n + s.online, 0), list, error: '' };
+        return { ok: true, online: list.reduce((n, s) => n + s.online, 0), list, error: '', source: 'demo' as const };
       },
       async news() {
         await wait(jitter(380));
@@ -197,6 +317,7 @@ export function createDemoBridge(): Bridge {
           currentPage: page,
           lastPage,
           total: all.length,
+          source: 'demo',
         };
       },
     },
@@ -219,30 +340,27 @@ export function createDemoBridge(): Bridge {
         if (!login.trim() || password.length < 6) {
           return fail('invalid_credentials', 'Неверный логин или пароль');
         }
-        pending = { login: login.trim(), attempts: 0 };
+        pending = { login: login.trim(), attempts: 0, kind: 'signin', created: Date.now() / 1000, lastAttempt: 0 };
         const name = login.includes('@') ? login.split('@')[0] : login;
         return ok({ code: 'code_sent', login: pending.login, maskedEmail: `${name.slice(0, 1)}•••••@gmail.com` });
       },
-      async verifyCode(code) {
-        await wait(jitter(650));
-        if (!pending) return fail('expired_code', 'Код устарел, запросите новый');
-        if (pending.attempts >= 4) return fail('rate_limited', 'Слишком много попыток', 30);
-        if (code === '000000' || !/^\d{6}$/.test(code)) {
-          pending.attempts++;
-          return fail('invalid_code', 'Неверный код');
+      verifyCode: async (code, remember) => verifyPending('signin', code, remember),
+      async beginRegistration(login, email, password) {
+        await wait(jitter(800));
+        if (!login.trim() || !/^\S+@\S+\.\S+$/.test(email) || password.length < 8) {
+          return fail('invalid_credentials', 'Проверьте логин, почту и пароль');
         }
-        store.signedIn = true;
-        store.login = pending.login;
-        pending = null;
-        persist();
-        return ok();
+        pending = { login: login.trim(), attempts: 0, kind: 'register', created: Date.now() / 1000, lastAttempt: 0 };
+        return ok({ code: 'code_sent', login: pending.login, maskedEmail: email.replace(/^(.).*(@.*)$/, '$1•••••$2') });
       },
+      verifyRegistration: async (code, remember) => verifyPending('register', code, remember),
       cancelSignIn: async () => {
         pending = null;
       },
       signOut: async () => {
         store.signedIn = false;
         store.login = '';
+        store.remember = false;
         persist();
       },
       profile: async () => {
@@ -258,15 +376,29 @@ export function createDemoBridge(): Bridge {
       async beginRecovery(email) {
         await wait(jitter(700));
         if (!/^\S+@\S+\.\S+$/.test(email)) return fail('invalid_credentials', 'Проверьте адрес почты');
-        recovery = true;
+        recovery = { attempts: 0, created: Date.now() / 1000, lastAttempt: 0 };
         return ok({ code: 'code_sent', maskedEmail: email.replace(/^(.).*(@.*)$/, '$1•••••$2') });
       },
       async finishRecovery(code, password) {
         await wait(jitter(700));
         if (!recovery) return fail('expired_code', 'Начните восстановление заново');
-        if (code === '000000') return fail('invalid_code', 'Неверный код');
+        const now = Date.now() / 1000;
+        if (now - recovery.created > 600) {
+          recovery = null;
+          return fail('expired_code', 'Начните восстановление заново');
+        }
+        if (recovery.attempts >= 4) {
+          if (now - recovery.lastAttempt < 30) return fail('rate_limited', 'Слишком много попыток', 30);
+          recovery.attempts = 0;
+        }
+        if (code === '000000' || !/^\d{6}$/.test(code)) {
+          recovery.attempts++;
+          recovery.lastAttempt = now;
+          if (recovery.attempts >= 4) return fail('rate_limited', 'Слишком много попыток', 30);
+          return fail('invalid_code', 'Неверный код');
+        }
         if (password.length < 8) return fail('invalid_credentials', 'Пароль слишком короткий');
-        recovery = false;
+        recovery = null;
         return ok();
       },
     },

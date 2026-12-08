@@ -25,13 +25,17 @@ export interface Server {
   isNew?: boolean;
   recommended?: boolean;
   ping?: number;
+  tags?: string[];
 }
+
+export type FeedSource = 'remote' | 'cache' | 'demo' | 'none';
 
 export interface ServersResult {
   ok: boolean;
   online: number;
   list: Server[];
   error: string;
+  source?: FeedSource;
 }
 
 export interface NewsItem {
@@ -54,6 +58,27 @@ export interface Article extends NewsItem {
 }
 
 export type ChangeKind = 'added' | 'fixed' | 'changed';
+export type PatchScale = 'major' | 'patch' | 'hotfix';
+export type BulletKind = 'new' | 'fix' | 'balance' | 'change';
+export type SectionIcon =
+  | 'shirt' | 'car' | 'shield' | 'crosshair' | 'snowflake' | 'gift'
+  | 'trophy' | 'monitor' | 'wrench' | 'coins' | 'paw' | 'map'
+  | 'phone' | 'award' | 'briefcase' | 'home' | 'fuel' | 'sparkles'
+  | 'backpack' | 'flame' | 'megaphone' | 'lock' | 'heart' | 'compass';
+
+export interface ChangelogBullet {
+  id: number;
+  kind: BulletKind;
+  subject?: string;
+  text: string;
+}
+
+export interface ChangelogSection {
+  id: string;
+  title: string;
+  icon: SectionIcon;
+  items: ChangelogBullet[];
+}
 
 export interface ChangelogRelease {
   id: number;
@@ -61,6 +86,9 @@ export interface ChangelogRelease {
   title: string;
   summary: string;
   publishedAt: string;
+  scale?: PatchScale;
+  highlights?: string[];
+  sections?: ChangelogSection[];
   entries: { id: number; type: ChangeKind; content: string }[];
 }
 
@@ -70,7 +98,46 @@ export interface ChangelogPage {
   currentPage: number;
   lastPage: number;
   total: number;
+  source?: FeedSource;
 }
+
+export interface Mod {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  version: string;
+  author: string;
+  size: number;
+  url: string;
+  sha256: string;
+  preview?: string;
+  features?: string[];
+  installed: boolean;
+  installedVersion: string | null;
+  verified: boolean;
+}
+
+export interface ModsResult {
+  ok: boolean;
+  items: Mod[];
+  source: FeedSource;
+}
+
+export interface ModAction {
+  ok: boolean;
+  message: string;
+  mods?: ModsResult;
+}
+
+export interface SessionContext {
+  server: { id: number; name: string; address: string };
+  edition: GameEdition | '';
+  startedAt: number;
+  launcherVersion: string;
+}
+
+export type GameEdition = 'legacy' | 'enhanced';
 
 export type AuthCode =
   | 'ok'
@@ -89,6 +156,7 @@ export interface AuthResult {
   retryAfter: number;
   login: string;
   maskedEmail?: string;
+  twoFactorMethod?: string;
 }
 
 export interface AuthState {
@@ -120,6 +188,21 @@ export interface Session {
   current?: boolean;
 }
 
+export interface Vehicle {
+  id: number;
+  title: string;
+  model: string;
+  plate: string;
+  kind: string;
+  fuel: number;
+  insured: boolean;
+  locked: boolean;
+  location: string;
+  owner: string;
+  character: string;
+  server: string;
+}
+
 export interface Profile {
   login: string;
   novaId: string;
@@ -131,6 +214,7 @@ export interface Profile {
   hoursTotal: number;
   twoFactor: boolean;
   characters: Character[];
+  vehicles?: Vehicle[];
   sessions: Session[];
   activity: number[];
   achievements: { id: string; title: string; hint: string; done: boolean; progress?: number }[];
@@ -187,6 +271,7 @@ export interface Settings {
   betaChannel: boolean;
   language: 'ru' | 'en';
   favorites: number[];
+  winter: 'auto' | 'on' | 'off';
 }
 
 export interface EventMap {
@@ -217,9 +302,19 @@ export interface Bridge {
   };
   net: {
     servers(): Promise<ServersResult>;
-    news(): Promise<{ ok: boolean; items: NewsItem[] }>;
+    news(): Promise<{ ok: boolean; items: NewsItem[]; source?: FeedSource }>;
     article(slug: string): Promise<Article>;
     changelog(page: number, perPage: number): Promise<ChangelogPage>;
+    launcherReleases(page: number, perPage: number): Promise<ChangelogPage>;
+  };
+  mods: {
+    list(): Promise<ModsResult>;
+    install(id: string): Promise<ModAction>;
+    remove(id: string): Promise<ModAction>;
+  };
+  session: {
+    write(context: SessionContext): Promise<boolean>;
+    clear(): Promise<void>;
   };
   servers: {
     saved(): Promise<{ id: number; address: string }>;
@@ -230,6 +325,8 @@ export interface Bridge {
     restore(): Promise<AuthResult>;
     beginSignIn(login: string, password: string): Promise<AuthResult>;
     verifyCode(code: string, remember: boolean): Promise<AuthResult>;
+    beginRegistration(login: string, email: string, password: string): Promise<AuthResult>;
+    verifyRegistration(code: string, remember: boolean): Promise<AuthResult>;
     cancelSignIn(): Promise<void>;
     signOut(): Promise<void>;
     profile(): Promise<Profile | null>;

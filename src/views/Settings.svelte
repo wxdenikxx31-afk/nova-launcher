@@ -264,6 +264,19 @@
         </div>
         <div class="row">
           <div class="txt">
+            <span class="t">Зимний режим</span>
+            <span class="d">Лёгкий снегопад поверх интерфейса. «Авто» включает его с декабря по февраль. Пока окно свёрнуто или скрыто, снег стоит и ничего не нагружает. Снежинки разлетаются от курсора</span>
+          </div>
+          <Segmented
+            size="sm"
+            options={['auto', 'on', 'off'] as const}
+            value={app.settings.winter}
+            labels={{ auto: 'Авто', on: 'Вкл', off: 'Выкл' }}
+            onchange={(v) => app.saveSettings({ winter: v })}
+          />
+        </div>
+        <div class="row">
+          <div class="txt">
             <span class="t">Дайджест новостей</span>
             <span class="d">Показывать уведомление о главных новостях за неделю</span>
           </div>

@@ -108,7 +108,10 @@
       </div>
     {:else if app.phase === 'running'}
       <div class="line"><span class="what">Вы на сервере {app.selected?.name}</span></div>
-      <div class="line stats tnum"><span>В игре {duration((now - app.sessionStarted) / 1000)}</span></div>
+      <div class="line stats tnum">
+        <span>В игре {duration((now - app.sessionStarted) / 1000)}</span>
+        {#if app.edition}<span>GTA V {app.edition === 'enhanced' ? 'Enhanced' : 'Legacy'}</span>{/if}
+      </div>
     {:else}
       <div class="line">
         <span class="what">{app.status?.ragempPath ? 'Готово к запуску' : 'RAGE:MP не найден'}</span>

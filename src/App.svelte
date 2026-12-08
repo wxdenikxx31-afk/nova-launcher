@@ -7,15 +7,17 @@
   import PlayDock from '$lib/ui/PlayDock.svelte';
   import QueueDialog from '$lib/ui/QueueDialog.svelte';
   import Toasts from '$lib/ui/Toasts.svelte';
+  import Winter from '$lib/ui/Winter.svelte';
   import Home from './views/Home.svelte';
   import News from './views/News.svelte';
   import Changelog from './views/Changelog.svelte';
+  import Mods from './views/Mods.svelte';
   import Profile from './views/Profile.svelte';
   import Settings from './views/Settings.svelte';
   import Auth from './views/Auth.svelte';
   import Article from './views/Article.svelte';
 
-  const views = { home: Home, news: News, changelog: Changelog, profile: Profile, settings: Settings, auth: Auth };
+  const views = { home: Home, news: News, changelog: Changelog, mods: Mods, profile: Profile, settings: Settings, auth: Auth };
 
   let splash = $state(true);
   let intro = $state(true);
@@ -28,6 +30,10 @@
 
   $effect(() => {
     document.documentElement.dataset.motion = reduced ? 'reduced' : 'full';
+  });
+
+  $effect(() => {
+    document.documentElement.dataset.paused = String(app.windowHidden);
   });
 
   onMount(() => {
@@ -65,6 +71,8 @@
     {/if}
   </div>
 </div>
+
+<Winter {reduced} />
 
 {#if app.queueFor}
   <QueueDialog server={app.queueFor} />

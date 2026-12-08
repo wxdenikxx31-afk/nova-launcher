@@ -3,8 +3,13 @@ mod content;
 mod core;
 mod rage;
 mod demo;
+mod feed;
+mod mods;
+mod novaid;
+mod novaid_api;
 mod store;
 mod system;
+mod vault;
 
 use tauri::Manager;
 
@@ -32,7 +37,7 @@ pub fn run() {
             }
             app.manage(std::sync::Arc::new(core));
             app.manage(demo::Game::default());
-            app.manage(demo::Auth::default());
+            app.manage(novaid::NovaId::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -43,12 +48,20 @@ pub fn run() {
             commands::net_news,
             commands::net_article,
             commands::net_changelog,
+            commands::net_launcher_releases,
+            commands::mods_list,
+            commands::mods_install,
+            commands::mods_remove,
+            commands::session_write,
+            commands::session_clear,
             commands::servers_saved,
             commands::servers_save,
             commands::auth_state,
             commands::auth_restore,
             commands::auth_begin,
             commands::auth_verify,
+            commands::auth_register_begin,
+            commands::auth_register_verify,
             commands::auth_cancel,
             commands::auth_sign_out,
             commands::auth_profile,
@@ -76,7 +89,6 @@ pub fn run() {
             commands::rage_scan,
             commands::rage_select,
             commands::rage_launch,
-            commands::novaid_open,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start NOVA Launcher");

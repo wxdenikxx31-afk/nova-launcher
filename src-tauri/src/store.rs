@@ -12,10 +12,10 @@ pub struct Data {
     pub game_path: String,
     pub ragemp_path: String,
     pub installed: bool,
-    pub signed_in: bool,
-    pub login: String,
     pub revoked: Vec<String>,
     pub core_path: String,
+    pub auth_session: String,
+    pub mods: std::collections::BTreeMap<String, String>,
 }
 
 pub struct Store {
@@ -50,5 +50,18 @@ impl Store {
                 let _ = fs::rename(&tmp, &self.path);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_schema_has_sealed_session_without_plaintext_login() {
+        let value = serde_json::to_value(Data::default()).unwrap();
+        assert!(value.get("authSession").is_some(), "authSession must exist in schema v2");
+        assert!(value.get("signedIn").is_none(), "signedIn legacy plaintext flag must not serialize");
+        assert!(value.get("login").is_none(), "login plaintext field must not serialize");
     }
 }

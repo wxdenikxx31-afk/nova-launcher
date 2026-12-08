@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { ExternalLink, House, LogIn, Newspaper, ScrollText, Settings, User } from '@lucide/svelte';
+  import { ExternalLink, House, Newspaper, Puzzle, ScrollText, Settings, User } from '@lucide/svelte';
   import { app, type View } from '$lib/state/app.svelte';
-  import { initials, num } from '$lib/format';
-  import LogoSpin from './LogoSpin.svelte';
+    import LogoSpin from './LogoSpin.svelte';
 
   let { logoVisible, reduced = false }: { logoVisible: boolean; reduced?: boolean } = $props();
 
@@ -10,6 +9,7 @@
     { id: 'home', label: 'Главная', icon: House },
     { id: 'news', label: 'Новости', icon: Newspaper },
     { id: 'changelog', label: 'Обновления', icon: ScrollText },
+    { id: 'mods', label: 'Модификации', icon: Puzzle },
     { id: 'profile', label: 'Профиль', icon: User },
   ];
 
@@ -22,8 +22,7 @@
   const active = $derived(app.article ? -1 : nav.findIndex((n) => n.id === app.view));
 
   function open(id: View) {
-    if (id === 'profile' && !app.signedIn) app.requireAuth('profile');
-    else app.go(id);
+    app.go(id);
   }
 </script>
 
@@ -35,7 +34,7 @@
   </div>
 
   <nav aria-label="Разделы">
-    <span class="marker" class:on={active >= 0} style:transform="translateY({Math.max(0, active) * 40}px)"></span>
+    <span class="marker hatch" class:on={active >= 0} style:transform="translateY({Math.max(0, active) * 40}px)"></span>
     {#each nav as n, i (n.id)}
       <button class="item" class:active={i === active} aria-current={i === active ? 'page' : undefined} onclick={() => open(n.id)}>
         <n.icon size={18} strokeWidth={1.6} />
@@ -56,21 +55,7 @@
   </div>
 
   <div class="foot">
-    {#if app.signedIn}
-      <button class="account" class:active={app.view === 'profile'} onclick={() => app.go('profile')}>
-        <span class="avatar">{initials(app.login)}</span>
-        <span class="who">
-          <span class="name">{app.login}</span>
-          <span class="coins tnum">{app.profile ? `${num(app.profile.coins)} NC` : 'NOVA ID'}</span>
-        </span>
-      </button>
-    {:else}
-      <button class="item" onclick={() => app.requireAuth(null)}>
-        <LogIn size={18} strokeWidth={1.6} />
-        Войти в NOVA ID
-      </button>
-    {/if}
-    <button class="item" class:active={app.view === 'settings'} onclick={() => app.go('settings')}>
+    <button class="item" class:hatch={app.view === 'settings'} class:active={app.view === 'settings'} onclick={() => app.go('settings')}>
       <Settings size={18} strokeWidth={1.6} />
       Настройки
     </button>
@@ -96,6 +81,7 @@
   }
 
   .logo {
+    position: relative;
     width: 88px;
   }
 
@@ -128,14 +114,13 @@
     transition: color var(--fast) var(--ease);
   }
 
-  .item:hover {
+  .item:not(.hatch):hover {
     color: var(--fg);
     background: rgb(255 255 255 / 0.03);
   }
 
   .item.active {
     color: var(--fg);
-    background: var(--raised);
   }
 
   .item.active :global(svg) {
@@ -144,13 +129,13 @@
 
   .marker {
     position: absolute;
-    top: 8px;
+    top: 0;
+    right: 0;
     left: 0;
-    z-index: 1;
-    width: 2px;
-    height: 24px;
-    background: var(--nova);
+    height: 40px;
+    border-radius: var(--r);
     opacity: 0;
+    pointer-events: none;
     transition:
       transform var(--mid) var(--ease),
       opacity var(--fast) linear;
@@ -192,53 +177,5 @@
     margin-top: auto;
     padding-top: 12px;
     box-shadow: inset 0 1px 0 var(--line);
-  }
-
-  .account {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    height: 48px;
-    padding: 0 8px;
-    border-radius: var(--r);
-    text-align: left;
-    transition: background-color var(--fast) var(--ease);
-  }
-
-  .account:hover,
-  .account.active {
-    background: var(--raised);
-  }
-
-  .avatar {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--r);
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--nova-ink);
-    background: var(--nova);
-  }
-
-  .who {
-    display: grid;
-    min-width: 0;
-    line-height: 16px;
-  }
-
-  .name {
-    overflow: hidden;
-    font-size: 13.5px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .coins {
-    font-size: 12px;
-    color: var(--fg-3);
   }
 </style>
