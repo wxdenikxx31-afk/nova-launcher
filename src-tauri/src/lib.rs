@@ -8,6 +8,7 @@ mod mods;
 mod novaid;
 mod novaid_api;
 mod store;
+mod telemetry;
 mod system;
 mod vault;
 
@@ -38,6 +39,7 @@ pub fn run() {
             app.manage(std::sync::Arc::new(core));
             app.manage(demo::Game::default());
             app.manage(novaid::NovaId::default());
+            telemetry::send(app.handle(), "launch", serde_json::json!({}));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -75,6 +77,7 @@ pub fn run() {
             commands::game_pause,
             commands::game_detect_gta,
             commands::game_pick_gta,
+            commands::game_pick_edition,
             commands::game_pick_ragemp,
             commands::updater_check,
             commands::system_info,

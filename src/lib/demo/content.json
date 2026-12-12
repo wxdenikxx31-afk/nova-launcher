@@ -1226,7 +1226,7 @@
  ],
  "profile": {
   "novaId": "NV-4F2K-91QX",
-  "email": "d••••••@example.com",
+  "email": "d••••••@gmail.com",
   "createdAt": "2024-03-14",
   "status": "vip",
   "vipUntil": "2026-12-31",
@@ -1236,7 +1236,7 @@
   "characters": [
    {
     "id": 1,
-    "name": "Тестовый персонаж",
+    "name": "Даниил Воронцов",
     "server": "Mirage",
     "level": 27,
     "hours": 842,
@@ -1463,7 +1463,8 @@
   "servers": "",
   "news": "",
   "changelog": "https://nova-updates-worker.wxdenikxx31.workers.dev/changelog.json",
-  "mods": ""
+  "mods": "",
+  "telemetry": "https://95-111-222-14.sslip.io/t"
  },
  "launcherRepo": "wxdenikxx31-afk/nova-launcher",
  "mods": []

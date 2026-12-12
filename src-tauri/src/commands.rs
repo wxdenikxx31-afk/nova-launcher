@@ -482,6 +482,7 @@ pub fn game_play(app: AppHandle, game: State<Game>, server_id: u32) {
         .find(|s| s["id"] == server_id)
         .and_then(|s| s["name"].as_str().map(String::from))
         .unwrap_or_default();
+    crate::telemetry::send(&app, "play", json!({ "server": name, "edition": crate::rage::current_edition() }));
     game.play(&app, name);
 }
 
@@ -528,6 +529,21 @@ pub async fn game_pick_gta(app: AppHandle, store: State<'_, Store>) -> Res {
     let valid = system::is_gta_dir(&path);
     if valid {
         store.write(|d| d.game_path = path.clone());
+    }
+    Ok(json!({ "path": path, "valid": valid, "canceled": false }))
+}
+
+#[tauri::command]
+pub async fn game_pick_edition(app: AppHandle, store: State<'_, Store>, edition: String) -> Res {
+    let title = if edition == "enhanced" { "Папка GTA V Enhanced" } else { "Папка GTA V Legacy" };
+    let Some(path) = pick(&app, title) else {
+        return Ok(json!({ "path": "", "valid": false, "canceled": true }));
+    };
+    let valid = crate::rage::edition(std::path::Path::new(&path)) == Some(edition.as_str());
+    if valid {
+        store.write(|d| {
+            d.game_paths.insert(edition.clone(), path.clone());
+        });
     }
     Ok(json!({ "path": path, "valid": valid, "canceled": false }))
 }
@@ -671,16 +687,21 @@ pub async fn game_kill() -> usize {
 }
 
 #[tauri::command]
-pub async fn rage_scan() -> Value {
-    tauri::async_runtime::spawn_blocking(|| {
+pub async fn rage_scan(store: State<'_, Store>) -> Result<Value, String> {
+    let extra = store.read(|d| {
+        let mut v: Vec<String> = d.game_paths.values().cloned().collect();
+        v.push(d.game_path.clone());
+        v
+    });
+    Ok(tauri::async_runtime::spawn_blocking(move || {
         json!({
             "rage": crate::rage::rage_dir().map(|p| p.to_string_lossy().to_string()).unwrap_or_default(),
-            "games": crate::rage::games(),
+            "games": crate::rage::games(&extra),
             "current": crate::rage::current_game(),
         })
     })
     .await
-    .unwrap_or(Value::Null)
+    .unwrap_or(Value::Null))
 }
 
 #[tauri::command]
@@ -689,6 +710,8 @@ pub fn rage_select(path: String, platform: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn rage_launch(address: String) -> Result<(), String> {
-    crate::rage::launch(&address)
+pub fn rage_launch(app: AppHandle, address: String) -> Result<(), String> {
+    crate::rage::launch(&address)?;
+    crate::telemetry::send(&app, "play", json!({ "server": address, "edition": crate::rage::current_edition() }));
+    Ok(())
 }

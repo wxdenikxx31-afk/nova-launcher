@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { RefreshCw } from '@lucide/svelte';
+  import { cubicIn, cubicOut } from 'svelte/easing';
   import { bridge, type ChangelogRelease } from '$lib/bridge';
   import { app } from '$lib/state/app.svelte';
   import { ago, dateShort, num, plural, waitTime } from '$lib/format';
   import BrandIcon from '$lib/ui/BrandIcon.svelte';
+  import ServersGrid from '$lib/ui/ServersGrid.svelte';
 
   const SLIDE_MS = 8000;
 
@@ -25,7 +27,7 @@
   });
 
   $effect(() => {
-    if (hovering || slides.length < 2) return;
+    if (hovering || app.serversOpen || slides.length < 2) return;
     const t = setTimeout(() => (index = (index + 1) % slides.length), SLIDE_MS);
     return () => clearTimeout(t);
   });
@@ -35,6 +37,14 @@
     const d = Math.floor(m / 1440);
     const h = Math.floor((m % 1440) / 60);
     return d ? `${d} д ${h} ч` : `${h} ч ${m % 60} мин`;
+  }
+
+  function swap(_node: Element, { show }: { show: boolean }) {
+    return {
+      duration: show ? 220 : 200,
+      easing: show ? cubicOut : cubicIn,
+      css: (t: number) => `opacity: ${t}; transform: translateY(${(1 - t) * 10}px) scale(${0.98 + t * 0.02})`,
+    };
   }
 
   const isDateVer = (v: string) => /^\d{1,2}\.\d{1,2}$/.test(v);
@@ -101,14 +111,15 @@
     {/if}
   </section>
 
+  {#if app.serversOpen}
+    <div class="swap" in:swap={{ show: true }} out:swap={{ show: false }}><ServersGrid /></div>
+  {/if}
+
   <aside class="side">
     <section class="panel block">
       <header>
         <h2>Сервера</h2>
         <span class="srv-actions">
-          {#if app.servers.length > 3}
-            <button class="more tnum" onclick={() => (app.pickerOpen = true)}>Все · {app.servers.length}</button>
-          {/if}
           <button class="icon-btn" aria-label="Обновить" onclick={() => app.refreshServers()}><RefreshCw size={14} strokeWidth={1.6} /></button>
         </span>
       </header>
@@ -229,6 +240,7 @@
   }
 
   .hero {
+    grid-area: 1 / 1 / 2 / 2;
     position: relative;
     overflow: hidden;
     border-radius: var(--r-panel);
@@ -351,7 +363,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    grid-row: span 2;
+    grid-area: 1 / 2 / 3 / 3;
     min-height: 0;
   }
 
@@ -365,6 +377,17 @@
     justify-content: space-between;
     height: 28px;
     margin: -4px -4px 4px 4px;
+  }
+
+  .swap {
+    grid-area: 1 / 1 / 3 / 3;
+    position: relative;
+    z-index: 3;
+    min-height: 0;
+  }
+
+  .feed {
+    grid-area: 2 / 1 / 3 / 2;
   }
 
   .srv-actions {

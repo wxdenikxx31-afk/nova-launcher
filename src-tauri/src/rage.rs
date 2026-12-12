@@ -30,7 +30,7 @@ pub fn rage_dir() -> Option<PathBuf> {
     cands.into_iter().find(|d| d.join("ragemp_v.exe").is_file())
 }
 
-fn edition(dir: &Path) -> Option<&'static str> {
+pub fn edition(dir: &Path) -> Option<&'static str> {
     if dir.join("GTA5_Enhanced.exe").is_file() {
         Some("enhanced")
     } else if dir.join("GTA5.exe").is_file() && dir.join("PlayGTAV.exe").is_file() {
@@ -74,8 +74,13 @@ fn steam_libraries() -> Vec<PathBuf> {
     libs
 }
 
-pub fn games() -> Vec<Value> {
+pub fn games(extra: &[String]) -> Vec<Value> {
     let mut found: Vec<(PathBuf, &str)> = Vec::new();
+    for extra in extra.iter().filter(|e| !e.is_empty()) {
+        let low = extra.to_lowercase();
+        let platform = if low.contains("steam") { "steam" } else if low.contains("epic") { "epic" } else { "rockstar" };
+        found.push((extra.into(), platform));
+    }
     for lib in steam_libraries() {
         for name in ["Grand Theft Auto V", "Grand Theft Auto V Enhanced"] {
             found.push((lib.join("steamapps").join("common").join(name), "steam"));
@@ -116,6 +121,10 @@ pub fn current_game() -> String {
     }
     #[cfg(not(windows))]
     String::new()
+}
+
+pub fn current_edition() -> &'static str {
+    edition(Path::new(&current_game())).unwrap_or("")
 }
 
 pub fn select(path: &str, platform: &str) -> Result<(), String> {

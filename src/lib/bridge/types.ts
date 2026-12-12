@@ -26,6 +26,7 @@ export interface Server {
   recommended?: boolean;
   ping?: number;
   tags?: string[];
+  logo?: string;
 }
 
 export type FeedSource = 'remote' | 'cache' | 'demo' | 'none';
@@ -138,6 +139,12 @@ export interface SessionContext {
 }
 
 export type GameEdition = 'legacy' | 'enhanced';
+
+export interface GameCopy {
+  path: string;
+  edition: GameEdition;
+  platform: 'steam' | 'epic' | 'rockstar';
+}
 
 export type AuthCode =
   | 'ok'
@@ -268,10 +275,10 @@ export interface Settings {
   motion: 'system' | 'full' | 'reduced';
   sounds: boolean;
   newsDigest: boolean;
-  betaChannel: boolean;
   language: 'ru' | 'en';
   favorites: number[];
   winter: 'auto' | 'on' | 'off';
+  telemetry: boolean;
 }
 
 export interface EventMap {

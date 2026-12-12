@@ -13,6 +13,26 @@ const MB = 1024 ** 2;
 const RESOURCES_SIZE = 1.84 * GB;
 const STORE_KEY = 'nova.demo';
 
+const EXTRA = ['Aurora', 'Vinewood', 'Sunset', 'Pacific', 'Eclipse', 'Chiliad', 'Paleto', 'Blaine', 'Rockford', 'Del Perro', 'Vespucci', 'Alamo', 'Senora', 'Zancudo'];
+function demoServers(base: Server[]): Server[] {
+  const n = Number(new URLSearchParams(globalThis.location?.search ?? '').get('servers'));
+  if (!Number.isInteger(n) || n < 1 || n > base.length + EXTRA.length) return base;
+  const extra = EXTRA.map((name, i): Server => ({
+    id: 100 + i,
+    name,
+    tag: String(base.length + i + 1).padStart(2, '0'),
+    online: 300 + ((i * 397) % 1700),
+    maxPlayers: 2000,
+    queue: i % 5 === 2 ? 80 + i * 7 : 0,
+    multiplier: i % 3 === 0 ? 2 : 1,
+    address: `10.0.1.${i + 1}:22005`,
+    isOnline: i !== 6,
+    isNew: i < 2,
+    ping: 18 + (i % 9),
+  }));
+  return [...base, ...extra].slice(0, n);
+}
+
 interface DemoStore {
   installed: boolean;
   signedIn: boolean;
@@ -65,7 +85,7 @@ export function createDemoBridge(): Bridge {
   let paused = false;
   let phase: GamePhase = 'idle';
 
-  const servers = content.servers as Server[];
+  const servers = demoServers(content.servers as Server[]);
   const modsResult = () => ({
     ok: true,
     source: 'demo' as const,

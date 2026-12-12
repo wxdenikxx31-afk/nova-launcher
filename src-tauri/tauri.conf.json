@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "NOVA Launcher",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "identifier": "ru.novarp.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -62,6 +62,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk5NTAwOTk5RjJFRjE1QzEKUldUQkZlL3ltUWxRbVR6N24wU1FNVVlXV1Y0emtOd0RraGl0eCtCSzVWdGhncUhKRFZ0cGxPNjUK",
       "endpoints": [
+        "https://raw.githubusercontent.com/wxdenikxx31-afk/nova-launcher/main/latest.json",
         "https://github.com/wxdenikxx31-afk/nova-launcher/releases/latest/download/latest.json"
       ],
       "windows": {

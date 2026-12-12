@@ -1,17 +1,17 @@
 <script lang="ts">
   import { ExternalLink, House, Newspaper, Puzzle, ScrollText, Settings, User } from '@lucide/svelte';
   import { app, type View } from '$lib/state/app.svelte';
-    import LogoSpin from './LogoSpin.svelte';
+  import LogoSpin from './LogoSpin.svelte';
 
   let { logoVisible, reduced = false }: { logoVisible: boolean; reduced?: boolean } = $props();
 
-  const nav: { id: View; label: string; icon: typeof House }[] = [
+  const nav = $derived<{ id: View; label: string; icon: typeof House; pill?: string }[]>([
     { id: 'home', label: 'Главная', icon: House },
     { id: 'news', label: 'Новости', icon: Newspaper },
     { id: 'changelog', label: 'Обновления', icon: ScrollText },
     { id: 'mods', label: 'Модификации', icon: Puzzle },
     { id: 'profile', label: 'Профиль', icon: User },
-  ];
+  ]);
 
   const links = [
     { key: 'forum', label: 'Форум' },
@@ -38,7 +38,8 @@
     {#each nav as n, i (n.id)}
       <button class="item" class:active={i === active} aria-current={i === active ? 'page' : undefined} onclick={() => open(n.id)}>
         <n.icon size={18} strokeWidth={1.6} />
-        {n.label}
+        <span class="lbl">{n.label}</span>
+        {#if n.pill}<span class="pill" class:full={n.pill === 'FULL'}>{n.pill}</span>{/if}
       </button>
     {/each}
   </nav>
@@ -125,6 +126,27 @@
 
   .item.active :global(svg) {
     color: var(--nova);
+  }
+
+  .lbl {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pill {
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--fg-3);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+
+  .pill.full {
+    color: var(--nova);
+    background: rgb(255 195 0 / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.4);
   }
 
   .marker {

@@ -109,6 +109,31 @@ fn get_json(url: &str, accept: &str) -> Result<Value, String> {
     resp.json::<Value>().map_err(|e| e.to_string())
 }
 
+pub fn post_json(url: &str, body: &Value) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("разрешены только https-адреса".into());
+    }
+    let direct = client().post(url).json(body).send();
+    let resp = match direct {
+        Ok(r) => r,
+        Err(first_err) => {
+            let host = extract_https_host(url).ok_or_else(|| first_err.to_string())?;
+            let ip = resolve_via_doh(host).ok_or_else(|| first_err.to_string())?;
+            reqwest::blocking::Client::builder()
+                .user_agent(concat!("NOVA-Launcher/", env!("CARGO_PKG_VERSION")))
+                .timeout(Duration::from_secs(8))
+                .resolve(host, SocketAddr::new(IpAddr::V4(ip), 443))
+                .build()
+                .map_err(|e| e.to_string())?
+                .post(url)
+                .json(body)
+                .send()
+                .map_err(|e| e.to_string())?
+        }
+    };
+    if resp.status().is_success() { Ok(()) } else { Err(format!("HTTP {}", resp.status().as_u16())) }
+}
+
 pub fn fetch(url: &str, accept: &str, dir: &Path, cache: &str) -> Option<Fetched> {
     if url.is_empty() {
         return None;

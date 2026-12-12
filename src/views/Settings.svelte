@@ -29,26 +29,6 @@
   const GB = 1024 ** 3;
 
   let core = $state({ running: false, dir: '' });
-  type Game = { path: string; edition: string; platform: string };
-  let rage = $state<{ rage: string; current: string; games: Game[] } | null>(null);
-
-  async function scanRage() {
-    const { invoke } = await import('@tauri-apps/api/core');
-    rage = await invoke('rage_scan');
-  }
-
-  async function selectGame(g: Game) {
-    const { invoke } = await import('@tauri-apps/api/core');
-    try {
-      await invoke('rage_select', { path: g.path, platform: g.platform });
-      app.toast('success', g.edition === 'enhanced' ? 'Выбрана GTA V Enhanced' : 'Выбрана GTA V Legacy', g.path);
-      await scanRage();
-      app.refreshStatus();
-    } catch (e) {
-      app.toast('error', 'Не удалось сменить версию', String(e));
-    }
-  }
-
   async function connectCore() {
     const { invoke } = await import('@tauri-apps/api/core');
     const dir = await invoke<string | null>('core_pick_dir', { title: 'Папка NOVA RP Launcher' });
@@ -63,7 +43,7 @@
 
   onMount(() => {
     bridge.system.info().then((s) => (sys = s));
-    if (bridge.runtime === 'tauri') scanRage();
+    app.refreshGames();
     if (bridge.runtime === 'tauri') import('@tauri-apps/api/core').then(({ invoke }) => invoke<typeof core>('core_status').then((s) => (core = s)));
   });
 
@@ -89,6 +69,7 @@
     if (path) {
       app.toast('success', 'GTA V найдена', path);
       app.refreshStatus();
+      app.refreshGames();
     } else {
       app.toast('error', 'GTA V не найдена', 'Укажите папку с игрой вручную');
     }
@@ -117,7 +98,7 @@
     return [
       { ok: sys.ramTotal >= 8 * GB || !sys.ramTotal, warn: sys.ramTotal > 0 && sys.ramTotal < 16 * GB, title: 'Оперативная память', text: sys.ramTotal ? `${bytes(sys.ramTotal, 0)} · рекомендуем от 16 ГБ` : 'Не удалось определить' },
       { ok: sys.diskFree >= 35 * GB, warn: false, title: 'Свободное место', text: `${bytes(sys.diskFree, 0)} на ${sys.diskMount} · нужно ~35 ГБ` },
-      { ok: !!st?.gamePathValid, warn: false, title: 'GTA V', text: st?.gamePathValid ? 'Лицензия найдена' : 'Не найдена — укажите папку' },
+      { ok: app.games.length > 0, warn: false, title: 'GTA V', text: app.games.length ? `Найдено копий: ${app.games.length}` : 'Не найдена — укажите папку' },
       { ok: !!st?.ragempPath, warn: false, title: 'RAGE Multiplayer', text: st?.ragempPath ? 'Установлен' : 'Лаунчер установит его при первом запуске' },
     ];
   });
@@ -140,36 +121,39 @@
     <section id="s-game">
       <h2>Игра</h2>
       <div class="panel group">
-        {#if rage}
-          <div class="row">
-            <div class="txt">
-              <span class="t">Версия GTA V для RAGE:MP</span>
-              <span class="d">{rage.games.length ? 'RAGE:MP запустит выбранную копию' : 'GTA V не найдена — укажите папку ниже'}</span>
-            </div>
-          </div>
-          {#each rage.games as g (g.path)}
+        {#each [['legacy', 'Legacy'], ['enhanced', 'Enhanced']] as const as [ed, name] (ed)}
+          {@const copies = app.games.filter((g) => g.edition === ed)}
+          {#each copies as g (g.path)}
             <div class="row">
               <div class="txt">
-                <span class="t">{g.edition === 'enhanced' ? 'Enhanced' : 'Legacy'} · {g.platform === 'steam' ? 'Steam' : g.platform === 'epic' ? 'Epic Games' : 'Rockstar'}</span>
+                <span class="t">GTA V {name} · {g.platform === 'steam' ? 'Steam' : g.platform === 'epic' ? 'Epic Games' : 'Rockstar'}</span>
                 <span class="path mono">{g.path}</span>
               </div>
-              {#if g.path.toLowerCase() === rage.current.toLowerCase()}
+              {#if g.path.toLowerCase() === app.currentGame.toLowerCase()}
                 <span class="tag tag-ok">Используется</span>
               {:else}
-                <button class="btn btn-secondary btn-sm" onclick={() => selectGame(g)}>Выбрать</button>
+                <button class="btn btn-secondary btn-sm" onclick={() => app.selectGame(g)} disabled={app.busy || app.phase === 'running'}>Выбрать</button>
               {/if}
+              <button class="btn btn-quiet btn-sm" onclick={() => app.pickGame(ed)}><Folder size={14} /> Изменить</button>
+            </div>
+          {:else}
+            <div class="row">
+              <div class="txt">
+                <span class="t">GTA V {name}</span>
+                <span class="d">Не найдена — укажите папку, где лежит {ed === 'enhanced' ? 'GTA5_Enhanced.exe' : 'GTA5.exe'}</span>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick={() => app.pickGame(ed)}><Folder size={14} /> Указать папку</button>
             </div>
           {/each}
-        {/if}
+        {/each}
         <div class="row">
           <div class="txt">
-            <span class="t">Папка GTA V</span>
-            <span class="path mono" class:bad={!app.status?.gamePathValid}>{app.status?.gamePath || 'Не указана'}</span>
+            <span class="t">Поиск GTA V</span>
+            <span class="d">Steam, Epic Games и Rockstar Launcher: найдём обе версии сами</span>
           </div>
           <button class="btn btn-quiet btn-sm" onclick={detect} disabled={detecting}>
             <Search size={14} class={detecting ? 'spin' : ''} /> Найти
           </button>
-          <button class="btn btn-secondary btn-sm" onclick={() => pick('gta')}><Folder size={14} /> Изменить</button>
         </div>
         <div class="row">
           <div class="txt">
@@ -238,10 +222,10 @@
         </div>
         <div class="row">
           <div class="txt">
-            <span class="t">Бета-канал</span>
-            <span class="d">Получать сборки лаунчера раньше остальных. Возможны баги</span>
+            <span class="t">Анонимная статистика</span>
+            <span class="d">Случайный номер установки, версия лаунчера, версия GTA V и сервер при запуске игры. Без ника, почты, IP и данных NOVA ID — помогает автору понять, сколько нас и что чинить</span>
           </div>
-          <Switch label="Бета-канал" checked={app.settings.betaChannel} onchange={(v) => app.saveSettings({ betaChannel: v })} />
+          <Switch label="Анонимная статистика" checked={app.settings.telemetry} onchange={(v) => app.saveSettings({ telemetry: v })} />
         </div>
       </div>
     </section>
@@ -358,7 +342,7 @@
           <button
             class="btn btn-quiet btn-sm"
             onclick={() => {
-              app.saveSettings({ afterLaunch: 'minimize', autostart: false, autoUpdate: true, speedLimit: 0, motion: 'system', newsDigest: true, betaChannel: false });
+              app.saveSettings({ afterLaunch: 'minimize', autostart: false, autoUpdate: true, speedLimit: 0, motion: 'system', newsDigest: true, telemetry: true });
               app.toast('info', 'Настройки сброшены');
             }}>Сбросить</button
           >
@@ -477,10 +461,6 @@
     color: var(--fg-2);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .path.bad {
-    color: var(--bad);
   }
 
   .row :global(.spin) {

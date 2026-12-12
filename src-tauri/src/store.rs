@@ -16,6 +16,8 @@ pub struct Data {
     pub core_path: String,
     pub auth_session: String,
     pub mods: std::collections::BTreeMap<String, String>,
+    pub game_paths: std::collections::BTreeMap<String, String>,
+    pub install_id: String,
 }
 
 pub struct Store {

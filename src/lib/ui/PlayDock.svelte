@@ -2,7 +2,7 @@
   import { ChevronUp, Pause, Play, X } from '@lucide/svelte';
   import { app } from '$lib/state/app.svelte';
   import { bytes, duration, num } from '$lib/format';
-  import ServerPicker from './ServerPicker.svelte';
+  import GameSwitch from './GameSwitch.svelte';
 
   let now = $state(Date.now());
 
@@ -50,11 +50,10 @@
   <div class="server-wrap">
     <button
       class="server"
-      class:open={app.pickerOpen}
-      onclick={() => (app.pickerOpen = !app.pickerOpen)}
+      class:open={app.serversOpen}
+      onclick={() => app.toggleServers()}
       disabled={locked}
-      aria-haspopup="listbox"
-      aria-expanded={app.pickerOpen}
+      aria-expanded={app.serversOpen}
     >
       <span class="meta">
         <span class="caption">Сервер</span>
@@ -75,7 +74,6 @@
       </span>
       <ChevronUp size={16} strokeWidth={1.6} class="chev" />
     </button>
-    {#if app.pickerOpen}<ServerPicker />{/if}
   </div>
 
   <div class="status" aria-live="polite">
@@ -110,7 +108,7 @@
       <div class="line"><span class="what">Вы на сервере {app.selected?.name}</span></div>
       <div class="line stats tnum">
         <span>В игре {duration((now - app.sessionStarted) / 1000)}</span>
-        {#if app.edition}<span>GTA V {app.edition === 'enhanced' ? 'Enhanced' : 'Legacy'}</span>{/if}
+        {#if app.edition}<span>GTA V {app.edition === 'enhanced' ? 'Enhanced · DirectX 12' : 'Legacy · DirectX 11'}</span>{/if}
       </div>
     {:else}
       <div class="line">
@@ -118,7 +116,7 @@
       </div>
       <div class="line stats">
         {#if app.status?.ragempPath}
-          <span>RAGE:MP: {app.status.ragempPath}</span>
+          <GameSwitch />
         {:else}
           <span>Укажите папку RAGE:MP в настройках</span>
           <button class="link" onclick={() => app.go('settings')}>Настройки</button>
@@ -164,7 +162,7 @@
     z-index: 15;
     display: flex;
     align-items: center;
-    gap: 24px;
+    gap: 20px;
     height: var(--dock);
     padding-left: 12px;
     background: var(--bg-deep);
@@ -182,7 +180,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    width: 248px;
+    width: 220px;
     height: 60px;
     padding: 0 12px;
     border-radius: var(--r);
@@ -262,6 +260,7 @@
     flex: 1;
     gap: 6px;
     min-width: 0;
+    overflow: hidden;
   }
 
   .line {
@@ -273,8 +272,10 @@
   }
 
   .what {
+    overflow: hidden;
     font-size: 14px;
     font-weight: 500;
+    text-overflow: ellipsis;
   }
 
   .file {
@@ -361,7 +362,7 @@
     position: relative;
     align-self: stretch;
     flex: none;
-    width: 248px;
+    width: 220px;
     overflow: hidden;
     clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%);
     background: var(--nova);
@@ -416,5 +417,19 @@
     height: 7px;
     border-radius: 50%;
     background: var(--ok);
+  }
+
+  @media (max-width: 1150px) {
+    .dock {
+      gap: 14px;
+    }
+
+    .server {
+      width: 190px;
+    }
+
+    .cta {
+      width: 190px;
+    }
   }
 </style>

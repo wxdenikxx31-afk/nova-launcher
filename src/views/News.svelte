@@ -27,7 +27,7 @@
             <span class="tag" class:chip-nova={i === 0}>{n.category}</span>
             <span title={dateLong(n.date)}>{ago(n.date)}</span>
           </span>
-          <span class="title">{n.title}</span>
+          <span class="ctitle">{n.title}</span>
           <span class="desc">{n.description}</span>
         </span>
       </button>
@@ -50,11 +50,6 @@
     justify-content: space-between;
     gap: 24px;
     margin-bottom: 20px;
-  }
-
-  h1 {
-    margin: 0;
-    font-size: 32px;
   }
 
   header p {
@@ -160,13 +155,13 @@
     color: var(--fg-3);
   }
 
-  .title {
+  .ctitle {
     font-size: 15px;
     font-weight: 700;
     line-height: 1.3;
   }
 
-  .wide .title {
+  .wide .ctitle {
     font-size: 22px;
   }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { UserRound } from '@lucide/svelte';
+  import { KeyRound, LockKeyhole, ShieldCheck, UserRound } from '@lucide/svelte';
 </script>
 
 <div class="page">
@@ -9,12 +9,19 @@
 
   <section class="stub">
     <span class="tile"><UserRound size={34} strokeWidth={1.4} /></span>
-    <h2>Профиль NOVA ID скоро появится</h2>
+    <h2>Вход в NOVA ID пока недоступен</h2>
     <p>
-      Вход в NOVA ID и личный профиль мы подключим, когда у проекта появится официальный API. Играть можно уже сейчас —
-      вход в аккаунт лаунчеру не нужен. Следите за вкладкой «Обновления».
+      У NOVA RP нет открытого API для сторонних лаунчеров, а входить через чужой сайт в обход мы не будем: ваш
+      аккаунт важнее. Если руководство проекта одобрит лаунчер и даст доступ к API, здесь появятся вход, профиль,
+      персонажи и статистика.
     </p>
-    <span class="soon">Скоро</span>
+    <p class="play">Играть можно уже сейчас — вход в аккаунт лаунчеру не нужен.</p>
+
+    <ul class="facts">
+      <li><LockKeyhole size={15} strokeWidth={1.7} /> Лаунчер не спрашивает и не хранит ваш пароль</li>
+      <li><ShieldCheck size={15} strokeWidth={1.7} /> Никаких входов через сторонние сайты</li>
+      <li><KeyRound size={15} strokeWidth={1.7} /> Появится только с официальным API</li>
+    </ul>
   </section>
 </div>
 
@@ -60,21 +67,38 @@
   }
 
   p {
+    max-width: 560px;
     margin: 0;
-    max-width: 520px;
+    font-size: 14px;
     line-height: 1.55;
     color: var(--fg-2);
+    text-wrap: pretty;
   }
 
-  .soon {
-    margin-top: 6px;
-    padding: 4px 12px;
-    border-radius: 2px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+  .play {
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 20px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 12.5px;
+    color: var(--fg-3);
+  }
+
+  .facts li {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .facts :global(svg) {
     color: var(--nova);
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.4);
   }
 </style>

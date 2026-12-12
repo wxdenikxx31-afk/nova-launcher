@@ -1,6 +1,6 @@
 import { bridge } from '$lib/bridge';
 import type {
-  AppInfo, GameEdition, GamePhase, GameProgress, GameStatus, Links, NewsItem, Profile, Server, Settings,
+  AppInfo, GameCopy, GameEdition, GamePhase, GameProgress, GameStatus, Links, NewsItem, Profile, Server, Settings,
 } from '$lib/bridge';
 
 export type View = 'home' | 'news' | 'changelog' | 'mods' | 'profile' | 'settings' | 'auth';
@@ -31,10 +31,10 @@ const DEFAULT_SETTINGS: Settings = {
   motion: 'system',
   sounds: false,
   newsDigest: true,
-  betaChannel: false,
   language: 'ru',
   favorites: [],
   winter: 'auto',
+  telemetry: true,
 };
 
 const BUSY: GamePhase[] = ['checking', 'downloading', 'verifying', 'launching'];
@@ -71,7 +71,9 @@ class AppState {
 
   settings = $state<Settings>({ ...DEFAULT_SETTINGS });
 
-  pickerOpen = $state(false);
+  serversOpen = $state(false);
+  games = $state<GameCopy[]>([]);
+  currentGame = $state('');
   noticesOpen = $state(false);
   queueFor = $state<Server | null>(null);
 
@@ -114,6 +116,7 @@ class AppState {
       this.refreshNews(),
       this.restoreSession(),
       this.refreshStatus(),
+      this.refreshGames(),
     ]);
 
     if (!this.selected) {
@@ -292,11 +295,67 @@ class AppState {
     }
   }
 
+  currentCopy = $derived(this.games.find((g) => g.path.toLowerCase() === this.currentGame.toLowerCase()) ?? null);
+
+  async refreshGames() {
+    if (bridge.runtime === 'tauri') {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const scan = await invoke<{ current: string; games: GameCopy[] }>('rage_scan').catch(() => null);
+      if (!scan) return;
+      this.games = scan.games;
+      this.currentGame = scan.current;
+      if (!scan.current && scan.games.length) {
+        await invoke('rage_select', { path: scan.games[0].path, platform: scan.games[0].platform }).catch(() => 0);
+        this.currentGame = scan.games[0].path;
+      }
+    } else {
+      this.games = [
+        { path: String.raw`C:\Program Files\Rockstar Games\Grand Theft Auto V`, edition: 'legacy', platform: 'rockstar' },
+        { path: String.raw`C:\Program Files (x86)\Steam\steamapps\common\Grand Theft Auto V Enhanced`, edition: 'enhanced', platform: 'steam' },
+      ];
+      this.currentGame ||= this.games[0].path;
+    }
+  }
+
+  async pickGame(edition: GameEdition) {
+    const name = edition === 'enhanced' ? 'Enhanced' : 'Legacy';
+    if (bridge.runtime !== 'tauri') return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    const res = await invoke<{ path: string; valid: boolean; canceled: boolean }>('game_pick_edition', { edition });
+    if (res.canceled) return;
+    if (!res.valid) {
+      this.toast('error', 'Не та папка', edition === 'enhanced' ? 'В ней нет GTA5_Enhanced.exe' : 'В ней нет GTA5.exe');
+      return;
+    }
+    this.toast('success', `Путь GTA V ${name} сохранён`, res.path);
+    await this.refreshGames();
+    const copy = this.games.find((g) => g.path.toLowerCase() === res.path.toLowerCase());
+    if (copy && !this.currentCopy) await this.selectGame(copy);
+  }
+
+  async selectGame(g: GameCopy) {
+    if (this.busy || this.phase === 'running') return;
+    if (bridge.runtime === 'tauri') {
+      const { invoke } = await import('@tauri-apps/api/core');
+      try {
+        await invoke('rage_select', { path: g.path, platform: g.platform });
+      } catch (e) {
+        this.toast('error', 'Не удалось сменить версию', String(e));
+        return;
+      }
+    }
+    this.currentGame = g.path;
+    this.toast('success', g.edition === 'enhanced' ? 'GTA V Enhanced' : 'GTA V Legacy', 'Запуск пойдёт с этой версии');
+  }
+
   async refreshStatus() {
     this.status = await bridge.game.status();
   }
 
+  static readonly NOVA_ID_ENABLED = false;
+
   async restoreSession() {
+    if (!AppState.NOVA_ID_ENABLED) return;
     const res = await bridge.auth.restore();
     if (!res.ok) return;
     this.signedIn = true;
@@ -310,9 +369,19 @@ class AppState {
 
   go(view: View) {
     this.article = null;
-    this.pickerOpen = false;
+    this.serversOpen = false;
     this.noticesOpen = false;
     this.view = view;
+  }
+
+  toggleServers() {
+    if (this.serversOpen) this.serversOpen = false;
+    else this.openServers();
+  }
+
+  openServers() {
+    if (this.view !== 'home' || this.article) this.go('home');
+    this.serversOpen = true;
   }
 
   openArticle(slug: string) {
@@ -323,7 +392,6 @@ class AppState {
     const s = this.servers.find((x) => x.id === id);
     if (!s) return;
     this.selectedId = id;
-    this.pickerOpen = false;
     await bridge.servers.save(s.id, s.address);
   }
 
@@ -375,7 +443,7 @@ class AppState {
     if (this.phase === 'running') return;
     const server = this.selected;
     if (!server) {
-      this.pickerOpen = true;
+      this.openServers();
       return;
     }
     if (server.queue > 0 && !force) {
