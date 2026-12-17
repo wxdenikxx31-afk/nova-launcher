@@ -1,6 +1,6 @@
 [package]
 name = "nova-launcher"
-version = "4.3.0"
+version = "4.3.1"
 description = "NOVA RP Launcher"
 authors = ["NOVA RP"]
 edition = "2021"
