@@ -97,13 +97,13 @@
       <svg class="face" viewBox={VIEWBOX} role="img" aria-label="NOVA">
         <defs>
           <linearGradient id="{uid}-fold" x1="28" y1="8" x2="50" y2="60" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#a77a00" />
-            <stop offset="0.55" stop-color="#e0aa00" />
-            <stop offset="1" stop-color="#ffc300" />
+            <stop offset="0" stop-color="var(--logo-fold-a, #a77a00)" />
+            <stop offset="0.55" stop-color="var(--logo-fold-b, #e0aa00)" />
+            <stop offset="1" stop-color="var(--logo-fill, #ffc300)" />
           </linearGradient>
           <linearGradient id="{uid}-rise" x1="62" y1="2" x2="48" y2="52" gradientUnits="userSpaceOnUse">
-            <stop offset="0.25" stop-color="#ffc300" />
-            <stop offset="1" stop-color="#c99300" />
+            <stop offset="0.25" stop-color="var(--logo-fill, #ffc300)" />
+            <stop offset="1" stop-color="var(--logo-rise, #c99300)" />
           </linearGradient>
           <linearGradient id="{uid}-shine" x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stop-color="#fff" stop-opacity="0" />
@@ -128,7 +128,7 @@
             {#each ALL as d (d)}<path {d} />{/each}
           </g>
         {:else}
-          <g fill="#ffc300">
+          <g fill="var(--logo-fill, #ffc300)">
             <path d={ALL[0]} />
             <path d={ALL[1]} fill="url(#{uid}-fold)" />
             <path d={ALL[2]} fill="url(#{uid}-rise)" />

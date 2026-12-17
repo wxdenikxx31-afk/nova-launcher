@@ -122,7 +122,7 @@
   .wide .body {
     position: relative;
     padding: 90px 24px 22px;
-    background: linear-gradient(180deg, transparent, rgb(9 9 11 / 0.92) 55%);
+    background: linear-gradient(180deg, transparent, rgb(var(--bg-deep-rgb) / 0.92) 55%);
   }
 
   .wide .desc {

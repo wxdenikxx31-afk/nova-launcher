@@ -25,7 +25,7 @@ export function createTauriBridge(): Bridge {
       servers: () => invoke<ServersResult>('net_servers'),
       news: () => invoke<{ ok: boolean; items: NewsItem[]; source?: FeedSource }>('net_news'),
       article: (slug) => invoke<Article>('net_article', { slug }),
-      changelog: (page, perPage) => invoke<ChangelogPage>('net_changelog', { page, perPage }),
+      changelog: (page, perPage, server) => invoke<ChangelogPage>('net_changelog', { page, perPage, server: server ?? null }),
       launcherReleases: (page, perPage) => invoke<ChangelogPage>('net_launcher_releases', { page, perPage }),
     },
     mods: {

@@ -80,7 +80,7 @@
     gap: 5px;
     padding: 0 6px;
     border-radius: 5px;
-    background: rgb(255 255 255 / 0.04);
+    background: rgb(var(--hl-rgb) / 0.04);
     box-shadow: inset 0 0 0 1px var(--line);
     vertical-align: baseline;
   }

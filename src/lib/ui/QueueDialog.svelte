@@ -118,7 +118,7 @@
     border-radius: var(--r-panel);
     text-align: left;
     color: var(--fg-2);
-    background: rgb(255 255 255 / 0.04);
+    background: rgb(var(--hl-rgb) / 0.04);
     box-shadow: inset 0 0 0 1px var(--line);
     transition:
       background-color 160ms ease,
@@ -127,7 +127,7 @@
   }
 
   .opt:hover {
-    background: rgb(255 255 255 / 0.07);
+    background: rgb(var(--hl-rgb) / 0.07);
   }
 
   .opt:active {
@@ -135,12 +135,12 @@
   }
 
   .opt.alt {
-    background: rgb(255 195 0 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.35);
+    background: rgb(var(--nova-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.35);
   }
 
   .opt.alt:hover {
-    background: rgb(255 195 0 / 0.18);
+    background: rgb(var(--nova-rgb) / 0.18);
   }
 
   .opt-ico {
@@ -150,7 +150,7 @@
     width: 38px;
     height: 38px;
     border-radius: var(--r-panel);
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--hl-rgb) / 0.06);
   }
 
   .alt .opt-ico {

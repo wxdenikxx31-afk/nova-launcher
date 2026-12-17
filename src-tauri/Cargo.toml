@@ -1,6 +1,6 @@
 [package]
 name = "nova-launcher"
-version = "4.2.0"
+version = "4.3.0"
 description = "NOVA RP Launcher"
 authors = ["NOVA RP"]
 edition = "2021"
@@ -30,6 +30,7 @@ reqwest = { version = "0.12.24", default-features = false, features = ["blocking
 [target.'cfg(windows)'.dependencies]
 winreg = "=0.56.0"
 winapi = { version = "0.3.9", features = ["dpapi", "wincrypt", "winbase"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [profile.release]
 codegen-units = 1

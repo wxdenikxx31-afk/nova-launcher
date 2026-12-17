@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { app } from '$lib/state/app.svelte';
-  import Splash from '$lib/ui/Splash.svelte';
+  import { applyTheme } from '$lib/theme/theme';
+  import CollabSplash from '$lib/ui/CollabSplash.svelte';
   import Sidebar from '$lib/ui/Sidebar.svelte';
   import TopBar from '$lib/ui/TopBar.svelte';
   import PlayDock from '$lib/ui/PlayDock.svelte';
@@ -30,6 +31,10 @@
 
   $effect(() => {
     document.documentElement.dataset.motion = reduced ? 'reduced' : 'full';
+  });
+
+  $effect(() => {
+    if (app.ready || app.settings.theme) applyTheme(app.settings.theme);
   });
 
   $effect(() => {
@@ -80,10 +85,9 @@
 <Toasts />
 
 {#if splash}
-  <Splash
+  <CollabSplash
     ready={app.ready}
     {reduced}
-    target={() => document.getElementById('brand-logo')}
     onreveal={() => (intro = false)}
     onfinish={() => (splash = false)}
   />

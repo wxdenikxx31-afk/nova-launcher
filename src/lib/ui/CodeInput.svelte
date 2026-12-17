@@ -105,7 +105,7 @@
     text-align: center;
     font: 700 24px var(--mono);
     caret-color: var(--nova);
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--hl-rgb) / 0.05);
     box-shadow: inset 0 0 0 1px var(--line-2);
     transition:
       box-shadow 140ms ease,
@@ -115,10 +115,10 @@
 
   input:focus {
     outline: none;
-    background: rgb(255 195 0 / 0.06);
+    background: rgb(var(--nova-rgb) / 0.06);
     box-shadow:
       inset 0 0 0 1.5px var(--nova),
-      0 0 0 4px rgb(255 195 0 / 0.12);
+      0 0 0 4px rgb(var(--nova-rgb) / 0.12);
   }
 
   input.filled {

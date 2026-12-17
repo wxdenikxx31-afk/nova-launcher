@@ -256,21 +256,21 @@
           <svg class="face" viewBox={VIEWBOX} role="img" aria-label="NOVA">
             <defs>
               <linearGradient id="sp-fold" x1="28" y1="8" x2="50" y2="60" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stop-color="#a77a00" />
-                <stop offset="0.55" stop-color="#e0aa00" />
-                <stop offset="1" stop-color="#ffc300" />
+                <stop offset="0" stop-color="var(--logo-fold-a, #a77a00)" />
+                <stop offset="0.55" stop-color="var(--logo-fold-b, #e0aa00)" />
+                <stop offset="1" stop-color="var(--logo-fill, #ffc300)" />
               </linearGradient>
               <linearGradient id="sp-rise" x1="62" y1="2" x2="48" y2="52" gradientUnits="userSpaceOnUse">
-                <stop offset="0.25" stop-color="#ffc300" />
-                <stop offset="1" stop-color="#c99300" />
+                <stop offset="0.25" stop-color="var(--logo-fill, #ffc300)" />
+                <stop offset="1" stop-color="var(--logo-rise, #c99300)" />
               </linearGradient>
               <linearGradient id="sp-tail-up" x1="0" y1="1" x2="0" y2="0">
-                <stop offset="0" stop-color="#ffc300" stop-opacity="0.9" />
-                <stop offset="1" stop-color="#ffc300" stop-opacity="0" />
+                <stop offset="0" stop-color="var(--logo-fill, #ffc300)" stop-opacity="0.9" />
+                <stop offset="1" stop-color="var(--logo-fill, #ffc300)" stop-opacity="0" />
               </linearGradient>
               <linearGradient id="sp-tail-down" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#ffc300" stop-opacity="0.9" />
-                <stop offset="1" stop-color="#ffc300" stop-opacity="0" />
+                <stop offset="0" stop-color="var(--logo-fill, #ffc300)" stop-opacity="0.9" />
+                <stop offset="1" stop-color="var(--logo-fill, #ffc300)" stop-opacity="0" />
               </linearGradient>
               <linearGradient id="sp-shine" x1="0" x2="1" y1="0" y2="0">
                 <stop offset="0" stop-color="#fff" stop-opacity="0" />
@@ -295,7 +295,7 @@
             </g>
             <g class="g-stem">
               <path class="trail" d={trails.stem} fill="url(#sp-tail-up)" />
-              <path d={N_STEM} fill="#ffc300" />
+              <path d={N_STEM} fill="var(--logo-fill, #ffc300)" />
             </g>
             <g class="g-rise">
               <path class="trail" d={trails.rise} fill="url(#sp-tail-down)" />
@@ -304,7 +304,7 @@
 
             {#each letters as l (l.cls)}
               <g clip-path="url(#sp-cut-{l.cls})">
-                <path class={l.cls} d={l.d} fill="#ffc300" fill-rule="evenodd" />
+                <path class={l.cls} d={l.d} fill="var(--logo-fill, #ffc300)" fill-rule="evenodd" />
               </g>
               <rect class="edge edge-{l.cls}" x={l.clip[0]} y="-4" width="2.4" height="71" fill="#fff3c4" />
             {/each}
@@ -317,8 +317,8 @@
               <rect class="shine-all" x="0" y="-10" width="60" height="83" fill="url(#sp-shine)" />
             </g>
 
-            <path class="wave" d={nOutline} fill="none" stroke="#ffc300" stroke-width="1" vector-effect="non-scaling-stroke" />
-            <path class="wave" d={nOutline} fill="none" stroke="#ffc300" stroke-width="1" vector-effect="non-scaling-stroke" />
+            <path class="wave" d={nOutline} fill="none" stroke="var(--logo-fill, #ffc300)" stroke-width="1" vector-effect="non-scaling-stroke" />
+            <path class="wave" d={nOutline} fill="none" stroke="var(--logo-fill, #ffc300)" stroke-width="1" vector-effect="non-scaling-stroke" />
           </svg>
         </div>
       </div>
@@ -343,7 +343,7 @@
     position: absolute;
     inset: 0;
     background:
-      radial-gradient(60% 50% at 50% 50%, rgb(255 195 0 / 0.045), transparent 70%),
+      radial-gradient(60% 50% at 50% 50%, rgb(var(--nova-rgb) / 0.045), transparent 70%),
       #08080a;
   }
 
@@ -451,7 +451,7 @@
   .hline,
   .vline {
     position: absolute;
-    background: #ffc300;
+    background: var(--logo-fill, #ffc300);
     opacity: 0.35;
   }
 
@@ -476,7 +476,7 @@
     position: absolute;
     width: 14px;
     height: 14px;
-    border: 0 solid rgb(255 255 255 / 0.5);
+    border: 0 solid rgb(var(--hl-rgb) / 0.5);
     opacity: 0;
   }
 
@@ -510,7 +510,7 @@
     top: calc(100% + 14px);
     font: 500 11px/1 var(--mono);
     letter-spacing: 0.04em;
-    color: rgb(255 255 255 / 0.4);
+    color: rgb(var(--hl-rgb) / 0.4);
     white-space: nowrap;
     opacity: 0;
   }
@@ -536,7 +536,7 @@
     position: absolute;
     inset: 0;
     width: 40%;
-    background: #ffc300;
+    background: var(--logo-fill, #ffc300);
     animation: scan 1.1s cubic-bezier(0.65, 0, 0.35, 1) infinite;
   }
 

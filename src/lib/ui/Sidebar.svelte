@@ -117,7 +117,7 @@
 
   .item:not(.hatch):hover {
     color: var(--fg);
-    background: rgb(255 255 255 / 0.03);
+    background: rgb(var(--hl-rgb) / 0.03);
   }
 
   .item.active {
@@ -145,8 +145,8 @@
 
   .pill.full {
     color: var(--nova);
-    background: rgb(255 195 0 / 0.12);
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.4);
+    background: rgb(var(--nova-rgb) / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.4);
   }
 
   .marker {
@@ -190,7 +190,7 @@
 
   .link:hover {
     color: var(--fg);
-    background: rgb(255 255 255 / 0.03);
+    background: rgb(var(--hl-rgb) / 0.03);
   }
 
   .foot {

@@ -185,7 +185,7 @@
     padding: 18px 20px 20px;
     border-radius: var(--r-panel);
     background:
-      radial-gradient(110% 70% at 50% -10%, rgb(255 195 0 / 0.07), transparent 60%),
+      radial-gradient(110% 70% at 50% -10%, rgb(var(--nova-rgb) / 0.07), transparent 60%),
       var(--panel);
     box-shadow: inset 0 0 0 1px var(--line);
   }
@@ -226,12 +226,12 @@
     padding: 0 10px;
     border-radius: var(--r);
     color: var(--fg-3);
-    background: rgb(236 236 236 / 0.03);
+    background: rgb(var(--fg-rgb) / 0.03);
     box-shadow: inset 0 0 0 1px var(--line-2);
   }
 
   .search:focus-within {
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.5);
+    box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.5);
   }
 
   .search input {
@@ -298,7 +298,7 @@
     padding: 14px;
     border-radius: 10px;
     cursor: pointer;
-    background: linear-gradient(180deg, rgb(236 236 236 / 0.04), rgb(236 236 236 / 0.015));
+    background: linear-gradient(180deg, rgb(var(--fg-rgb) / 0.04), rgb(var(--fg-rgb) / 0.015));
     box-shadow: inset 0 0 0 1px var(--line-2);
     animation: rise 420ms var(--ease) backwards;
     animation-delay: calc(min(var(--i), 12) * 35ms);
@@ -323,8 +323,8 @@
   }
 
   .card.current {
-    background: linear-gradient(180deg, rgb(255 195 0 / 0.08), rgb(255 195 0 / 0.02));
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.55);
+    background: linear-gradient(180deg, rgb(var(--nova-rgb) / 0.08), rgb(var(--nova-rgb) / 0.02));
+    box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.55);
   }
 
   .card.off {
@@ -346,7 +346,7 @@
     width: 46px;
     height: 46px;
     border-radius: 9px;
-    background: rgb(236 236 236 / 0.05);
+    background: rgb(var(--fg-rgb) / 0.05);
   }
 
   .lg .logo {
@@ -400,13 +400,13 @@
 
   .mult {
     color: var(--nova);
-    background: rgb(255 195 0 / 0.12);
+    background: rgb(var(--nova-rgb) / 0.12);
   }
 
   .new {
     letter-spacing: 0.04em;
     color: var(--ok);
-    background: rgb(76 195 138 / 0.12);
+    background: rgb(var(--ok-rgb) / 0.12);
   }
 
   .fav {

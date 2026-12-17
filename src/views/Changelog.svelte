@@ -103,7 +103,7 @@
     const mine = ++token;
     loading = true;
     failed = false;
-    const res = await (tab === 'game' ? bridge.net.changelog(next, 10) : bridge.net.launcherReleases(next, 10)).catch(() => null);
+    const res = await (tab === 'game' ? bridge.net.changelog(next, 10, server || undefined) : bridge.net.launcherReleases(next, 10)).catch(() => null);
     if (mine !== token) return;
     if (!res?.ok) {
       failed = true;
@@ -116,6 +116,15 @@
       source = res.source ?? 'remote';
     }
     loading = false;
+  }
+
+  const SERVERS = ['New Era', 'Mirage', 'Horizon'];
+  let server = $state(SERVERS.includes(app.selected?.name ?? '') ? app.selected!.name : '');
+
+  function switchServer(next: string) {
+    server = next;
+    releases = [];
+    load(1);
   }
 
   function switchTab(next: Tab) {
@@ -276,12 +285,23 @@
         {#if source === 'cache' && !failed}<span class="stale">· показаны сохранённые данные, нет связи</span>{/if}
       </p>
     </div>
-    <Segmented
-      options={['game', 'launcher'] as Tab[]}
-      value={tab}
-      labels={{ game: 'Игра', launcher: 'Лаунчер' }}
-      onchange={switchTab}
-    />
+    <div class="hctl">
+      {#if tab === 'game'}
+        <Segmented
+          size="sm"
+          options={['', ...SERVERS]}
+          value={server}
+          labels={{ '': 'Общие', 'New Era': 'New Era', Mirage: 'Mirage', Horizon: 'Horizon' }}
+          onchange={switchServer}
+        />
+      {/if}
+      <Segmented
+        options={['game', 'launcher'] as Tab[]}
+        value={tab}
+        labels={{ game: 'Игра', launcher: 'Лаунчер' }}
+        onchange={switchTab}
+      />
+    </div>
   </header>
 
   <ol class="timeline">
@@ -301,6 +321,7 @@
             <div class="head-top">
               <div class="pills">
                 <span class="ver mono">{formatVer(r)}</span>
+                {#if r.server}<span class="srv-tag">{r.server}</span>{/if}
                 {#if r.scale}
                   <span class="scale sc-{r.scale}">{SCALE_LABEL[r.scale]}</span>
                 {/if}
@@ -497,7 +518,7 @@
   }
 
   li.major .node {
-    background: rgb(255 195 0 / 0.25);
+    background: rgb(var(--nova-rgb) / 0.25);
   }
 
   .date {
@@ -519,14 +540,14 @@
 
   .release.major {
     box-shadow:
-      inset 0 0 0 1px rgb(255 195 0 / 0.22),
+      inset 0 0 0 1px rgb(var(--nova-rgb) / 0.22),
       inset 0 2px 0 var(--nova);
   }
 
   .release.major .head {
     background:
-      linear-gradient(105deg, rgb(255 195 0 / 0.08), transparent 48%),
-      repeating-linear-gradient(135deg, rgb(255 195 0 / 0.06) 0 1px, transparent 1px 11px);
+      linear-gradient(105deg, rgb(var(--nova-rgb) / 0.08), transparent 48%),
+      repeating-linear-gradient(135deg, rgb(var(--nova-rgb) / 0.06) 0 1px, transparent 1px 11px);
   }
 
   .head {
@@ -539,7 +560,7 @@
   }
 
   .head:hover {
-    background-color: rgb(255 255 255 / 0.02);
+    background-color: rgb(var(--hl-rgb) / 0.02);
   }
 
   .head-top {
@@ -564,7 +585,7 @@
     font-size: 12px;
     font-weight: 700;
     color: var(--fg-2);
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--hl-rgb) / 0.06);
   }
 
   .first .ver,
@@ -586,8 +607,8 @@
 
   .sc-major {
     color: var(--nova);
-    background: rgb(255 195 0 / 0.12);
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.35);
+    background: rgb(var(--nova-rgb) / 0.12);
+    box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.35);
   }
 
   .sc-patch {
@@ -598,8 +619,8 @@
 
   .sc-hotfix {
     color: var(--ok);
-    background: rgb(76 195 138 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(76 195 138 / 0.28);
+    background: rgb(var(--ok-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--ok-rgb) / 0.28);
   }
 
   .head-right {
@@ -658,7 +679,7 @@
     font-size: 11.5px;
     font-weight: 500;
     color: var(--fg-2);
-    background: rgb(255 255 255 / 0.035);
+    background: rgb(var(--hl-rgb) / 0.035);
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
@@ -727,7 +748,7 @@
     gap: 12px;
     padding: 14px 16px;
     border-radius: var(--r);
-    background: rgb(255 255 255 / 0.02);
+    background: rgb(var(--hl-rgb) / 0.02);
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
@@ -752,8 +773,8 @@
   .tone-gold,
   .leg-changed {
     color: var(--nova);
-    background: rgb(255 195 0 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.25);
+    background: rgb(var(--nova-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.25);
   }
 
   .tone-ice,
@@ -766,8 +787,8 @@
   .tone-ok,
   .leg-added {
     color: var(--ok);
-    background: rgb(76 195 138 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(76 195 138 / 0.25);
+    background: rgb(var(--ok-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--ok-rgb) / 0.25);
   }
 
   .tone-warm {
@@ -871,5 +892,21 @@
     .cols-2 .bullets {
       grid-template-columns: 1fr;
     }
+  }
+  .hctl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .srv-tag {
+    padding: 2px 8px;
+    border-radius: var(--r);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--nova-ink);
+    background: var(--nova);
   }
 </style>

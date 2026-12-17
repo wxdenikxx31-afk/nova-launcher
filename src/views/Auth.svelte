@@ -440,7 +440,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: linear-gradient(0deg, rgb(9 9 11 / 0.95) 5%, rgb(9 9 11 / 0.35) 55%, rgb(9 9 11 / 0.1));
+    background: linear-gradient(0deg, rgb(var(--bg-deep-rgb) / 0.95) 5%, rgb(var(--bg-deep-rgb) / 0.35) 55%, rgb(var(--bg-deep-rgb) / 0.1));
   }
 
   .art-copy {
@@ -665,7 +665,7 @@
 
   .back:hover {
     color: var(--fg);
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--hl-rgb) / 0.05);
   }
 
   .code-wrap {
@@ -742,7 +742,7 @@
     width: 38px;
     height: 4px;
     border-radius: var(--r);
-    background: rgb(255 255 255 / 0.08);
+    background: rgb(var(--hl-rgb) / 0.08);
     transition: background-color 200ms ease;
   }
 

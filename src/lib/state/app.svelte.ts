@@ -2,6 +2,7 @@ import { bridge } from '$lib/bridge';
 import type {
   AppInfo, GameCopy, GameEdition, GamePhase, GameProgress, GameStatus, Links, NewsItem, Profile, Server, Settings,
 } from '$lib/bridge';
+import { cacheTheme, type Theme } from '$lib/theme/theme';
 
 export type View = 'home' | 'news' | 'changelog' | 'mods' | 'profile' | 'settings' | 'auth';
 export type ToastKind = 'info' | 'success' | 'error';
@@ -85,6 +86,8 @@ class AppState {
   #gameTimer = 0;
   #sawGame = false;
   #launchAt = 0;
+  #goneTicks = 0;
+  #stuckAt = 0;
   #newsAt = Date.now();
 
   selected = $derived(this.servers.find((s) => s.id === this.selectedId) ?? null);
@@ -109,6 +112,7 @@ class AppState {
     this.info = info;
     this.links = links;
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
+    cacheTheme(this.settings.theme);
     this.selectedId = saved.id;
 
     await Promise.all([
@@ -206,9 +210,19 @@ class AppState {
         this.phase = 'running';
         if (!this.sessionStarted) this.sessionStarted = Date.now();
       }
-      if (this.phase === 'running' && !p.game && !p.boot) {
-        if (this.#sawGame || Date.now() - this.#launchAt > 120_000) this.#endSession();
-      }
+      if (this.phase === 'running' && !p.game) {
+        const since = Date.now() - this.#launchAt;
+        if (this.#sawGame ? ++this.#goneTicks >= 2 : (!p.boot && since > 120_000) || since > 600_000) this.#endSession();
+      } else this.#goneTicks = 0;
+      if (this.phase === 'launching' && !p.game && !p.boot) {
+        this.#stuckAt ||= Date.now();
+        if (Date.now() - this.#stuckAt > 90_000) {
+          this.#stuckAt = 0;
+          this.phase = 'idle';
+          this.toast('error', 'Игра не запустилась', 'Нажмите «Играть» ещё раз');
+          this.refreshStatus();
+        }
+      } else this.#stuckAt = 0;
     };
     await tick();
     this.#gameTimer = window.setInterval(tick, 3000);
@@ -232,6 +246,7 @@ class AppState {
     this.phase = 'idle';
     this.sessionStarted = 0;
     this.#sawGame = false;
+    this.#goneTicks = 0;
     this.progress = null;
     if (minutes) this.toast('info', 'Игра закрыта', `Вы провели в игре ${minutes} мин`);
     this.refreshStatus();
@@ -255,6 +270,7 @@ class AppState {
       this.sessionStarted = Date.now();
       this.#launchAt = Date.now();
       this.#sawGame = false;
+      this.#goneTicks = 0;
       this.#writeSession();
       this.toast('success', 'Игра запущена', server ? `Подключаемся к ${server}` : undefined);
       this.notify('game', 'Игра запущена', server ? `Сервер ${server}` : 'Приятной игры');
@@ -452,6 +468,10 @@ class AppState {
     }
     this.queueFor = null;
     this.phase = 'checking';
+    if (bridge.runtime === 'tauri') {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('game_clear_stale').catch(() => 0);
+    }
     await bridge.game.play(server.id);
   }
 
@@ -481,6 +501,15 @@ class AppState {
     if (this.busy) return;
     this.toast('info', 'Проверка файлов', 'Сверяем контрольные суммы и докачиваем только повреждённое');
     await bridge.game.repair();
+  }
+
+  #themeTimer = 0;
+
+  setTheme(theme: Theme) {
+    this.settings = { ...this.settings, theme };
+    cacheTheme(theme);
+    clearTimeout(this.#themeTimer);
+    this.#themeTimer = window.setTimeout(() => bridge.settings.save($state.snapshot(this.settings)), 400);
   }
 
   async saveSettings(patch: Partial<Settings>) {

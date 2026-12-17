@@ -64,7 +64,7 @@
     align-items: center;
     height: 56px;
     border-radius: var(--r-panel);
-    background: rgb(255 255 255 / 0.045);
+    background: rgb(var(--hl-rgb) / 0.045);
     box-shadow: inset 0 0 0 1px var(--line-2);
     transition:
       box-shadow 160ms ease,
@@ -72,14 +72,14 @@
   }
 
   .field:hover {
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--hl-rgb) / 0.06);
   }
 
   .field:focus-within {
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--hl-rgb) / 0.06);
     box-shadow:
       inset 0 0 0 1.5px var(--nova),
-      0 0 0 4px rgb(255 195 0 / 0.1);
+      0 0 0 4px rgb(var(--nova-rgb) / 0.1);
   }
 
   .field.invalid {

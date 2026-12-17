@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    CircleCheck, Cpu, Folder, Gamepad2, HardDrive, Info, MemoryStick, Monitor, Palette, RefreshCw, Rocket,
+    CircleCheck, Cpu, Folder, Gamepad2, HardDrive, Info, MemoryStick, Monitor, Paintbrush, Palette, RefreshCw, Rocket,
     Search, TriangleAlert, Wrench,
   } from '@lucide/svelte';
   import { bridge, type SystemInfo } from '$lib/bridge';
@@ -9,12 +9,14 @@
   import { bytes } from '$lib/format';
   import Segmented from '$lib/ui/Segmented.svelte';
   import Switch from '$lib/ui/Switch.svelte';
+  import ThemeEditor from '$lib/theme/ThemeEditor.svelte';
 
-  type Section = 'game' | 'launcher' | 'ui' | 'system' | 'about';
+  type Section = 'game' | 'launcher' | 'look' | 'ui' | 'system' | 'about';
 
   const sections: { id: Section; title: string; icon: typeof Gamepad2 }[] = [
     { id: 'game', title: 'Игра', icon: Gamepad2 },
     { id: 'launcher', title: 'Лаунчер', icon: Rocket },
+    { id: 'look', title: 'Оформление', icon: Paintbrush },
     { id: 'ui', title: 'Интерфейс', icon: Palette },
     { id: 'system', title: 'Компьютер', icon: Monitor },
     { id: 'about', title: 'О лаунчере', icon: Info },
@@ -230,6 +232,14 @@
       </div>
     </section>
 
+    <section id="s-look">
+      <h2>Оформление</h2>
+      <p class="lead">Готовая тема или своя — цвет за цветом. Всё меняется сразу, сохраняется само</p>
+      <div class="panel group">
+        <ThemeEditor />
+      </div>
+    </section>
+
     <section id="s-ui">
       <h2>Интерфейс</h2>
       <div class="panel group">
@@ -388,12 +398,12 @@
 
   nav button:hover {
     color: var(--fg-2);
-    background: rgb(255 255 255 / 0.035);
+    background: rgb(var(--hl-rgb) / 0.035);
   }
 
   nav button.on {
     color: var(--fg);
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--hl-rgb) / 0.06);
   }
 
   nav button.on :global(svg) {
@@ -408,6 +418,12 @@
 
   section + section {
     margin-top: 28px;
+  }
+
+  .lead {
+    margin: -6px 0 10px;
+    font-size: 12.5px;
+    color: var(--fg-3);
   }
 
   h2 {
@@ -491,7 +507,7 @@
   input[type='range']::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: var(--r);
-    background: linear-gradient(90deg, var(--nova) var(--v), rgb(255 255 255 / 0.1) var(--v));
+    background: linear-gradient(90deg, var(--nova) var(--v), rgb(var(--hl-rgb) / 0.1) var(--v));
   }
 
   input[type='range']::-webkit-slider-thumb {
@@ -525,7 +541,7 @@
     width: 58px;
     height: 58px;
     border-radius: 50%;
-    background: conic-gradient(var(--nova) calc(var(--p) * 360deg), rgb(255 255 255 / 0.08) 0);
+    background: conic-gradient(var(--nova) calc(var(--p) * 360deg), rgb(var(--hl-rgb) / 0.08) 0);
     mask: radial-gradient(circle, transparent 22px, #000 23px);
   }
 
@@ -547,7 +563,7 @@
     gap: 10px;
     padding: 12px;
     border-radius: var(--r-panel);
-    background: rgb(255 255 255 / 0.03);
+    background: rgb(var(--hl-rgb) / 0.03);
   }
 
   .check.ok :global(svg) {

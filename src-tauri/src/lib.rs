@@ -89,6 +89,7 @@ pub fn run() {
             commands::core_connect,
             commands::game_processes,
             commands::game_kill,
+            commands::game_clear_stale,
             commands::rage_scan,
             commands::rage_select,
             commands::rage_launch,

@@ -79,8 +79,8 @@ export function withCore(base: Bridge): Bridge {
       session: base.session,
       net: {
         ...b.net,
-        changelog: async (page, perPage) => {
-          const own = await base.net.changelog(page, perPage).catch(() => null);
+        changelog: async (page, perPage, server) => {
+          const own = await base.net.changelog(page, perPage, server).catch(() => null);
           return own?.ok && own.items.length ? own : b.net.changelog(page, perPage);
         },
         launcherReleases: base.net.launcherReleases,

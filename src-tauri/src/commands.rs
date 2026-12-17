@@ -138,8 +138,27 @@ pub async fn net_article(app: AppHandle, slug: String) -> Value {
 }
 
 #[tauri::command]
-pub async fn net_changelog(app: AppHandle, page: usize, per_page: usize) -> Value {
-    if let Some((all, source)) = remote_feed(&app, "changelog", feed::normalize_changelog).await {
+pub async fn net_changelog(app: AppHandle, page: usize, per_page: usize, server: Option<String>) -> Value {
+    let server = server.map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s.len() < 40 && s.chars().all(|c| c.is_alphanumeric() || c == ' '));
+    let remote = match &server {
+        Some(sv) => {
+            let base = feed::feed_url("changelog");
+            if base.is_empty() {
+                None
+            } else {
+                let url = format!("{base}{}server={}", if base.contains('?') { "&" } else { "?" }, sv.replace(' ', "%20"));
+                let cache = format!("changelog-{}", sv.to_lowercase().replace(' ', "-"));
+                let dir = data_dir(&app);
+                net(move || feed::fetch(&url, "application/json", &dir, &cache))
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|got| (feed::normalize_changelog(&got.value), got.source))
+            }
+        }
+        None => remote_feed(&app, "changelog", feed::normalize_changelog).await,
+    };
+    if let Some((all, source)) = remote {
         let mut out = feed::paginate(&all, page, per_page);
         out["source"] = source.into();
         return out;
@@ -668,22 +687,33 @@ mod tests {
     }
 }
 
+const LOADER_EXE: [&str; 3] = ["ragemp_v.exe", "playgtav.exe", "gtavlauncher.exe"];
+
+fn kill_loaders(with_game: bool) -> usize {
+    let Ok(mut sys) = sysinfo::System::new() else { return 0 };
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let name = |p: &sysinfo::Process| p.name().to_string_lossy().to_lowercase();
+    if !with_game && sys.processes().values().any(|p| GAME_EXE.contains(&name(p).as_str())) {
+        return 0;
+    }
+    sys.processes()
+        .values()
+        .filter(|p| {
+            let n = name(p);
+            LOADER_EXE.contains(&n.as_str()) || (with_game && GAME_EXE.contains(&n.as_str()))
+        })
+        .filter(|p| p.kill())
+        .count()
+}
+
 #[tauri::command]
 pub async fn game_kill() -> usize {
-    tauri::async_runtime::spawn_blocking(|| {
-        let Ok(mut sys) = sysinfo::System::new() else { return 0 };
-        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-        sys.processes()
-            .values()
-            .filter(|p| {
-                let n = p.name().to_string_lossy().to_lowercase();
-                GAME_EXE.contains(&n.as_str()) || n == "ragemp_v.exe" || n == "playgtav.exe"
-            })
-            .filter(|p| p.kill())
-            .count()
-    })
-    .await
-    .unwrap_or(0)
+    tauri::async_runtime::spawn_blocking(|| kill_loaders(true)).await.unwrap_or(0)
+}
+
+#[tauri::command]
+pub async fn game_clear_stale() -> usize {
+    tauri::async_runtime::spawn_blocking(|| kill_loaders(false)).await.unwrap_or(0)
 }
 
 #[tauri::command]

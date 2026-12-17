@@ -43,7 +43,7 @@
     flex: none;
     padding: 3px;
     border-radius: var(--r-panel);
-    background: rgb(255 255 255 / 0.04);
+    background: rgb(var(--hl-rgb) / 0.04);
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
@@ -53,7 +53,7 @@
     bottom: 3px;
     left: 0;
     border-radius: var(--r);
-    background: rgb(255 255 255 / 0.1);
+    background: rgb(var(--hl-rgb) / 0.1);
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     transition:
       transform 300ms var(--ease),

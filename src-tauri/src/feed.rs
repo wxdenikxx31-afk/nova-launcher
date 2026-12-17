@@ -252,6 +252,9 @@ pub fn normalize_changelog(v: &Value) -> Vec<Value> {
                 "publishedAt": s(&x, "publishedAt"),
                 "entries": entries,
             });
+            if let Some(sv) = x["server"].as_str().filter(|t| !t.is_empty()) {
+                out["server"] = sv.into();
+            }
             if let Some(scale @ ("major" | "patch" | "hotfix")) = x["scale"].as_str() {
                 out["scale"] = scale.into();
             }

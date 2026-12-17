@@ -39,7 +39,7 @@
     padding: 40px;
     border-radius: 4px;
     box-shadow: inset 0 0 0 1px var(--line-2);
-    background: rgb(236 236 236 / 0.02);
+    background: rgb(var(--fg-rgb) / 0.02);
   }
 
   .tile {
@@ -49,8 +49,8 @@
     height: 72px;
     border-radius: 4px;
     color: var(--nova);
-    background: rgb(255 195 0 / 0.1);
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.35);
+    background: rgb(var(--nova-rgb) / 0.1);
+    box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.35);
   }
 
   h2 {
@@ -75,6 +75,6 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--nova);
-    box-shadow: inset 0 0 0 1px rgb(255 195 0 / 0.4);
+    box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.4);
   }
 </style>

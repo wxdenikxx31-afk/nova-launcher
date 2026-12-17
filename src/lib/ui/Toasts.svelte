@@ -84,7 +84,7 @@
 
   .k-info .ico {
     color: var(--nova);
-    background: rgb(255 195 0 / 0.1);
+    background: rgb(var(--nova-rgb) / 0.1);
   }
 
   .k-error .ico {
@@ -122,6 +122,6 @@
 
   .x:hover {
     color: var(--fg);
-    background: rgb(255 255 255 / 0.06);
+    background: rgb(var(--hl-rgb) / 0.06);
   }
 </style>

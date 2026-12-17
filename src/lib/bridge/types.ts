@@ -91,6 +91,7 @@ export interface ChangelogRelease {
   highlights?: string[];
   sections?: ChangelogSection[];
   entries: { id: number; type: ChangeKind; content: string }[];
+  server?: string;
 }
 
 export interface ChangelogPage {
@@ -279,6 +280,7 @@ export interface Settings {
   favorites: number[];
   winter: 'auto' | 'on' | 'off';
   telemetry: boolean;
+  theme?: import('$lib/theme/theme').Theme;
 }
 
 export interface EventMap {
@@ -311,7 +313,7 @@ export interface Bridge {
     servers(): Promise<ServersResult>;
     news(): Promise<{ ok: boolean; items: NewsItem[]; source?: FeedSource }>;
     article(slug: string): Promise<Article>;
-    changelog(page: number, perPage: number): Promise<ChangelogPage>;
+    changelog(page: number, perPage: number, server?: string): Promise<ChangelogPage>;
     launcherReleases(page: number, perPage: number): Promise<ChangelogPage>;
   };
   mods: {

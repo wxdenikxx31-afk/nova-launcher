@@ -23,7 +23,7 @@
     width: 40px;
     height: 22px;
     border-radius: var(--r);
-    background: rgb(255 255 255 / 0.12);
+    background: rgb(var(--hl-rgb) / 0.12);
     transition: background-color 200ms ease;
   }
 

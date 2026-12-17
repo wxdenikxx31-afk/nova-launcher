@@ -87,7 +87,7 @@
   }
 
   li:hover {
-    background: rgb(255 255 255 / 0.035);
+    background: rgb(var(--hl-rgb) / 0.035);
   }
 
   li.unread::before {
@@ -109,12 +109,12 @@
     height: 34px;
     border-radius: var(--r);
     color: var(--fg-2);
-    background: rgb(255 255 255 / 0.05);
+    background: rgb(var(--hl-rgb) / 0.05);
   }
 
   .i-update {
     color: var(--nova);
-    background: rgb(255 195 0 / 0.1);
+    background: rgb(var(--nova-rgb) / 0.1);
   }
 
   .i-game {

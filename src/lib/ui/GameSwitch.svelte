@@ -83,7 +83,7 @@
     display: inline-flex;
     padding: 2px;
     border-radius: 4px;
-    background: rgb(236 236 236 / 0.04);
+    background: rgb(var(--fg-rgb) / 0.04);
   }
 
   .opt {

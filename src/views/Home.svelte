@@ -269,8 +269,8 @@
     inset: 0;
     z-index: -1;
     background:
-      linear-gradient(90deg, rgb(9 9 10 / 0.88), rgb(9 9 10 / 0.5) 45%, rgb(9 9 10 / 0) 75%),
-      linear-gradient(0deg, rgb(9 9 10 / 0.6), rgb(9 9 10 / 0) 50%);
+      linear-gradient(90deg, rgb(var(--bg-deep-rgb) / 0.88), rgb(var(--bg-deep-rgb) / 0.5) 45%, rgb(var(--bg-deep-rgb) / 0) 75%),
+      linear-gradient(0deg, rgb(var(--bg-deep-rgb) / 0.6), rgb(var(--bg-deep-rgb) / 0) 50%);
   }
 
   .copy {
@@ -328,7 +328,7 @@
     position: relative;
     height: 2px;
     overflow: hidden;
-    background: rgb(255 255 255 / 0.25);
+    background: rgb(var(--hl-rgb) / 0.25);
   }
 
   .seg span::after {
@@ -407,7 +407,7 @@
   }
 
   .srv:hover {
-    background: rgb(255 255 255 / 0.03);
+    background: rgb(var(--hl-rgb) / 0.03);
   }
 
   .srv.current {
@@ -540,7 +540,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: linear-gradient(0deg, rgb(9 9 10 / 0.95), rgb(9 9 10 / 0.2));
+    background: linear-gradient(0deg, rgb(var(--bg-deep-rgb) / 0.95), rgb(var(--bg-deep-rgb) / 0.2));
   }
 
   .ev-body {
