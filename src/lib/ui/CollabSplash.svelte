@@ -5,11 +5,10 @@
   interface Props {
     ready?: boolean;
     reduced?: boolean;
-    onpaint?: () => void;
     onreveal?: () => void;
     onfinish: () => void;
   }
-  let { ready = true, reduced = false, onpaint, onreveal, onfinish }: Props = $props();
+  let { ready = true, reduced = false, onreveal, onfinish }: Props = $props();
 
   const MARK = 'M233 206H596C802 206 903 339 854 533C808 715 650 818 430 818H151L235 480L310 423H137L242 343H53Z M542 427C495 340 362 377 367 475C371 540 419 585 477 671C590 596 692 550 701 459C711 366 595 340 542 427Z';
   const GLYPHS = [[N_STEM, N_FOLD, N_RISE], [O], [V], [A]];
@@ -26,6 +25,7 @@
   });
 
   let leaving = $state(false);
+  let playing = $state(false);
   let done = false;
 
   function finish() {
@@ -37,10 +37,13 @@
   }
 
   onMount(() => {
-    const started = performance.now();
-    requestAnimationFrame(() => requestAnimationFrame(() => onpaint?.()));
+    let started = 0;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      started = performance.now();
+      playing = true;
+    }));
     const t = setInterval(() => {
-      if (ready && performance.now() - started >= (reduced ? 700 : HOLD)) { clearInterval(t); finish(); }
+      if (started && ready && performance.now() - started >= (reduced ? 700 : HOLD)) { clearInterval(t); finish(); }
     }, 60);
     const cap = setTimeout(finish, 9000);
     return () => { clearInterval(t); clearTimeout(cap); };
@@ -48,7 +51,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
-<div class="splash" class:leaving class:reduced role="presentation" onclick={finish}>
+<div class="splash" class:playing class:leaving class:reduced role="presentation" onclick={finish}>
   <div class="glow" aria-hidden="true"></div>
   <div class="sky" aria-hidden="true">
     {#each stars as s, i (i)}
@@ -120,6 +123,10 @@
     cursor: pointer;
     user-select: none;
     transition: opacity 380ms cubic-bezier(0.4, 0, 0.2, 1) 140ms;
+  }
+
+  .splash:not(.playing) :global(*) {
+    animation-play-state: paused !important;
   }
 
   .splash.leaving {

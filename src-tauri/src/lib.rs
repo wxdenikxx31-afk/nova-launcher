@@ -12,25 +12,7 @@ mod telemetry;
 mod system;
 mod vault;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{AppHandle, Manager};
-
-static SHOWN: AtomicBool = AtomicBool::new(false);
-
-fn reveal(app: &AppHandle) {
-    if SHOWN.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.show();
-        let _ = win.set_focus();
-    }
-}
-
-#[tauri::command]
-fn window_ready(app: AppHandle) {
-    reveal(&app);
-}
+use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
@@ -58,15 +40,9 @@ pub fn run() {
             app.manage(demo::Game::default());
             app.manage(novaid::NovaId::default());
             telemetry::send(app.handle(), "launch", serde_json::json!({}));
-            let handle = app.handle().clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(5));
-                reveal(&handle);
-            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            window_ready,
             commands::app_info,
             commands::app_links,
             commands::open_external,

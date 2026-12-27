@@ -20,7 +20,6 @@ export function createTauriBridge(): Bridge {
       toggleMaximize: () => win.toggleMaximize(),
       close: () => win.close(),
       openExternal: (url) => invoke<boolean>('open_external', { url }),
-      windowReady: () => invoke<void>('window_ready').catch(() => {}),
     },
     net: {
       servers: () => invoke<ServersResult>('net_servers'),
