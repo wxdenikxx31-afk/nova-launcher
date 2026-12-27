@@ -88,6 +88,7 @@ class AppState {
   #launchAt = 0;
   #goneTicks = 0;
   #stuckAt = 0;
+  #stoppedAt = 0;
   #newsAt = Date.now();
 
   selected = $derived(this.servers.find((s) => s.id === this.selectedId) ?? null);
@@ -136,7 +137,7 @@ class AppState {
     this.#watchWindow();
     this.ready = true;
 
-    this.notify('update', 'Лаунчер обновлён до 4.0', 'Новый интерфейс, NOVA ID и профиль игрока прямо в лаунчере.');
+    this.notify('update', `Лаунчер обновлён до ${this.info.version}`, 'Новая заставка, а в «Модификациях» — Nova Help.');
     if (this.news[0]) this.notify('news', this.news[0].title, this.news[0].description);
     bridge.updater.check();
     this.checkUpdate();
@@ -206,13 +207,18 @@ class AppState {
         this.edition = p.edition;
         this.#writeSession();
       }
-      if ((this.phase === 'idle' || this.phase === 'launching') && p.game) {
+      const closing = Date.now() - this.#stoppedAt < 15_000;
+      if ((this.phase === 'launching' || (this.phase === 'idle' && !closing)) && p.game) {
         this.phase = 'running';
         if (!this.sessionStarted) this.sessionStarted = Date.now();
       }
       if (this.phase === 'running' && !p.game) {
         const since = Date.now() - this.#launchAt;
-        if (this.#sawGame ? ++this.#goneTicks >= 2 : (!p.boot && since > 120_000) || since > 600_000) this.#endSession();
+        if (this.#sawGame ? ++this.#goneTicks >= 2 : (!p.boot && since > 120_000) || since > 600_000) {
+          const opened = this.#sawGame;
+          this.#endSession();
+          if (!opened) this.toast('error', 'Игра не запустилась', 'RAGE:MP закрылся, а GTA V так и не открылась. Нажмите «Играть» ещё раз');
+        }
       } else this.#goneTicks = 0;
       if (this.phase === 'launching' && !p.game && !p.boot) {
         this.#stuckAt ||= Date.now();
@@ -242,7 +248,7 @@ class AppState {
   #endSession() {
     this.edition = '';
     bridge.session.clear();
-    const minutes = this.sessionStarted ? Math.max(1, Math.round((Date.now() - this.sessionStarted) / 60000)) : 0;
+    const minutes = this.sessionStarted && this.#sawGame ? Math.max(1, Math.round((Date.now() - this.sessionStarted) / 60000)) : 0;
     this.phase = 'idle';
     this.sessionStarted = 0;
     this.#sawGame = false;
@@ -484,6 +490,7 @@ class AppState {
   async stop() {
     if (this.phase === 'running' && bridge.runtime === 'tauri') {
       const { invoke } = await import('@tauri-apps/api/core');
+      this.#stoppedAt = Date.now();
       await invoke('game_kill').catch(() => 0);
       await bridge.game.cancel();
       this.#endSession();

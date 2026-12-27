@@ -248,6 +248,7 @@ export function createDemoBridge(): Bridge {
       minimize: async () => {},
       toggleMaximize: async () => {},
       close: async () => {},
+      windowReady: async () => {},
       openExternal: async (url) => {
         if (!/^https?:\/\//.test(url)) return false;
         window.open(url, '_blank', 'noopener');

@@ -61,6 +61,7 @@ export function createElectronBridge(legacy: Legacy): Bridge {
       minimize: async () => void (await legacy.app.minimize()),
       toggleMaximize: async () => {},
       close: async () => void (await legacy.app.close()),
+      windowReady: async () => {},
       openExternal: async (url) => !!(await legacy.app.openExternal(url)),
     },
     mods: local.mods,

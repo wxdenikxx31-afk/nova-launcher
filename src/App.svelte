@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { bridge } from '$lib/bridge';
   import { app } from '$lib/state/app.svelte';
   import { applyTheme } from '$lib/theme/theme';
   import CollabSplash from '$lib/ui/CollabSplash.svelte';
@@ -88,6 +89,7 @@
   <CollabSplash
     ready={app.ready}
     {reduced}
+    onpaint={() => void bridge.app.windowReady()}
     onreveal={() => (intro = false)}
     onfinish={() => (splash = false)}
   />

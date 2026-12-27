@@ -33,7 +33,8 @@
     if (!n || W < 1 || H < 1) return { w: MIN_W, h: MIN_H, scroll: false, rows: false };
     if (n <= ROW_MAX) {
       const h = Math.max(84, Math.min(170, Math.floor((H - GAP * (n - 1)) / n)));
-      return { w: Math.floor(W), h, scroll: h * n + GAP * (n - 1) > H, rows: true };
+      const scroll = h * n + GAP * (n - 1) > H;
+      return { w: Math.floor(scroll ? W - 10 : W), h, scroll, rows: true };
     }
     let best: { w: number; h: number; score: number } | null = null;
     for (let c = 1; c <= Math.min(n, MAX_COLS); c++) {
@@ -273,7 +274,8 @@
 
   .cards {
     position: absolute;
-    inset: 0;
+    inset: -6px;
+    padding: 6px;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -285,7 +287,6 @@
   .cards.scroll {
     align-content: flex-start;
     overflow-y: auto;
-    padding-right: 2px;
   }
 
   .card {
@@ -322,7 +323,8 @@
     outline-offset: 2px;
   }
 
-  .card.current {
+  .card.current,
+  .card.current:hover:not(.off) {
     background: linear-gradient(180deg, rgb(var(--nova-rgb) / 0.08), rgb(var(--nova-rgb) / 0.02));
     box-shadow: inset 0 0 0 1px rgb(var(--nova-rgb) / 0.55);
   }
@@ -647,10 +649,6 @@
 
   .rows .ticks {
     height: 10px;
-  }
-
-  .rows .card:hover:not(.off) {
-    transform: translateX(2px);
   }
 
   @keyframes rise {

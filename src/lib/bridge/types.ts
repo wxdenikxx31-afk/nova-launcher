@@ -308,6 +308,7 @@ export interface Bridge {
     toggleMaximize(): Promise<void>;
     close(): Promise<void>;
     openExternal(url: string): Promise<boolean>;
+    windowReady(): Promise<void>;
   };
   net: {
     servers(): Promise<ServersResult>;

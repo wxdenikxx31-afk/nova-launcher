@@ -644,12 +644,31 @@ const GAME_EXE: [&str; 2] = ["gta5.exe", "gta5_enhanced.exe"];
 const ENHANCED_EXE: &str = "gta5_enhanced.exe";
 const BOOT_EXE: [&str; 4] = ["ragemp_v.exe", "playgtav.exe", "gtavlauncher.exe", "updater.exe"];
 
+const GAME_MIN_BYTES: u64 = 5 * 1024 * 1024;
+
+fn genuine_game(name: &str, size: Option<u64>) -> bool {
+    GAME_EXE.contains(&name) && size.map_or(true, |s| s >= GAME_MIN_BYTES)
+}
+
+fn is_game(p: &sysinfo::Process) -> bool {
+    let size = p.exe().and_then(|e| std::fs::metadata(e).ok()).map(|m| m.len());
+    genuine_game(&p.name().to_string_lossy().to_lowercase(), size)
+}
+
 #[tauri::command]
 pub async fn game_processes() -> Value {
     tauri::async_runtime::spawn_blocking(|| {
         let Ok(mut sys) = sysinfo::System::new() else { return json!({ "game": false, "boot": false, "edition": "" }) };
         sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-        let names: Vec<String> = sys.processes().values().map(|p| p.name().to_string_lossy().to_lowercase()).collect();
+        let rage = crate::rage::rage_dir();
+        let names: Vec<String> = sys
+            .processes()
+            .values()
+            .map(|p| (p, p.name().to_string_lossy().to_lowercase()))
+            .filter(|(p, n)| !GAME_EXE.contains(&n.as_str()) || is_game(p))
+            .filter(|(p, n)| n != "updater.exe" || (rage.is_some() && p.exe().and_then(|e| e.parent()) == rage.as_deref()))
+            .map(|(_, n)| n)
+            .collect();
         processes_state(&names)
     })
     .await
@@ -678,6 +697,23 @@ mod tests {
     }
 
     #[test]
+    fn ignores_programs_that_only_share_the_game_name() {
+        assert!(!genuine_game("gta5.exe", Some(5_120)));
+        assert!(genuine_game("gta5.exe", Some(21_242_680)));
+        assert!(genuine_game("gta5_enhanced.exe", None));
+        assert!(!genuine_game("explorer.exe", Some(21_242_680)));
+    }
+
+    #[test]
+    fn process_file_size_is_readable() {
+        let mut sys = sysinfo::System::new().unwrap();
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let me = sys.process(sysinfo::Pid::from_u32(std::process::id())).unwrap();
+        assert!(std::fs::metadata(me.exe().unwrap()).unwrap().len() > 0);
+        assert!(!is_game(me));
+    }
+
+    #[test]
     fn detects_legacy_enhanced_and_loader() {
         assert_eq!(processes_state(&list(&["gta5.exe"]))["edition"], "legacy");
         assert_eq!(processes_state(&list(&["gta5_enhanced.exe", "ragemp_v.exe"]))["edition"], "enhanced");
@@ -693,14 +729,14 @@ fn kill_loaders(with_game: bool) -> usize {
     let Ok(mut sys) = sysinfo::System::new() else { return 0 };
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
     let name = |p: &sysinfo::Process| p.name().to_string_lossy().to_lowercase();
-    if !with_game && sys.processes().values().any(|p| GAME_EXE.contains(&name(p).as_str())) {
+    if !with_game && sys.processes().values().any(is_game) {
         return 0;
     }
     sys.processes()
         .values()
         .filter(|p| {
             let n = name(p);
-            LOADER_EXE.contains(&n.as_str()) || (with_game && GAME_EXE.contains(&n.as_str()))
+            LOADER_EXE.contains(&n.as_str()) || (with_game && is_game(p))
         })
         .filter(|p| p.kill())
         .count()
